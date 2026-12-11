@@ -14,7 +14,7 @@ import { api, ApiClientError, joinUrlFor, prettyUrl } from "@/lib/client/api";
 import type { GameStateDTO } from "@/lib/dto";
 import { isPhotoPiece } from "@/lib/pieces";
 import { ExpertSwitch, StepHeading, TapToConfirm, TvFrame } from "@/components/host/HostBits";
-import { TV_WINDOW_NAME, useHostPrefs } from "@/lib/client/prefs";
+import { TV_WINDOW_NAME, useHostPrefs, type Venue } from "@/lib/client/prefs";
 
 type Preview = {
   mode: "personal" | "quiz" | "custom";
@@ -273,43 +273,134 @@ function LobbyControls({
       setStartDialog(null);
     });
 
-  const tvShown = tv.here;
+  const [prefs, setPref] = useHostPrefs();
+  const venue = prefs.venue;
+  const setVenue = (v: Venue) => setPref("venue", v);
+  const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-6">
-      {/* Step 1: the TV */}
-      <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-label="Step 1: put the game on the TV">
-        <StepHeading n={1} title="Put the game on the TV" hint="Use a laptop plugged into the TV, or a smart TV's web browser" />
-        <div className="flex gap-3 flex-wrap">
-          <button type="button" className="btn btn-primary !text-lg" onClick={tv.open}>
-            📺 Open the TV screen in a new window ↗
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={tvShown}
-            className={`btn ${tvShown ? "btn-primary" : "btn-ghost"} !text-lg`}
-            onClick={() => tv.setHere(!tvShown)}
-          >
-            {tvShown ? "Hide the preview" : "👀 Preview it on this page"}
-          </button>
+      {/* Step 1: the TV, or a Teams call */}
+      <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-label="Step 1: put the game on the TV or share it on Teams">
+        <StepHeading n={1} title={venue === "teams" ? "Share the game on your Teams call" : "Put the game on the TV"} />
+        <div className="flex gap-2 flex-wrap" role="radiogroup" aria-label="Where is everyone">
+          {(
+            [
+              ["room", "🛋 Same room (TV)"],
+              ["teams", "💻 Teams call"],
+            ] as const
+          ).map(([v, l]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={venue === v}
+              onClick={() => setVenue(v)}
+              className={`btn ${venue === v ? "btn-primary" : "btn-ghost"} !text-base !min-h-[44px]`}
+            >
+              {l}
+            </button>
+          ))}
         </div>
-        <p className="text-sm text-muted">
-          Tip: drag the new window onto the TV, click it once (so sound can play), then press <strong>F</strong> for full screen.
-        </p>
-        {tvShown && <TvFrame src={tv.url} />}
+        {venue === "teams" ? (
+          <ol className="flex flex-col gap-3">
+            <li className="flex flex-wrap items-center gap-3">
+              <span className="font-display text-xl font-bold text-accent-2">1.</span>
+              <button type="button" className="btn btn-primary !text-base" onClick={tv.open}>
+                📺 Open the game screen in a new window ↗
+              </button>
+            </li>
+            <li className="flex gap-3">
+              <span className="font-display text-xl font-bold text-accent-2">2.</span>
+              <span>
+                In Teams, press <strong>Share</strong> and pick <strong>that window</strong> (not your whole screen, so this
+                control page stays private). Turn on <strong>Include sound</strong> so everyone hears the music and announcer.
+              </span>
+            </li>
+            <li className="flex flex-wrap items-center gap-3">
+              <span className="font-display text-xl font-bold text-accent-2">3.</span>
+              <span className="flex-1 min-w-[220px]">
+                Post the join link in the meeting chat. People tap it on their phone, or scan the QR code on the shared screen.
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost !text-base"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`Join the game: ${joinUrl}`);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2500);
+                  } catch {
+                    window.prompt("Copy this join link:", joinUrl);
+                  }
+                }}
+              >
+                {copied ? "✓ Copied! Paste it in the chat" : "📋 Copy join link"}
+              </button>
+            </li>
+            <li className="flex gap-3">
+              <span className="font-display text-xl font-bold text-accent-2">4.</span>
+              <span>Keep this page open on your side to start, pause or end the game.</span>
+            </li>
+          </ol>
+        ) : (
+          <>
+            <div className="flex gap-3 flex-wrap">
+              <button type="button" className="btn btn-primary !text-lg" onClick={tv.open}>
+                📺 Open the TV screen in a new window ↗
+              </button>
+            </div>
+            <p className="text-sm text-muted">
+              Use a laptop plugged into the TV, or the TV&apos;s own web browser. Drag the new window onto the TV, click it once
+              (so sound can play), then press <strong>F</strong> for full screen.
+            </p>
+          </>
+        )}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={tv.here}
+          className={`btn ${tv.here ? "btn-primary" : "btn-ghost"} !text-base self-start`}
+          onClick={() => tv.setHere(!tv.here)}
+        >
+          {tv.here ? "Hide the preview" : "👀 Preview the game screen here"}
+        </button>
+        {tv.here && <TvFrame src={tv.url} />}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         {/* Step 2: join */}
         <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-label="Step 2: everyone joins">
-          <StepHeading n={2} title="Everyone joins" hint="Phone camera → scan the code (it's on the TV too)" done={ready >= 3} />
-          <div className="flex flex-col items-center gap-3 text-center">
-            <QrCode url={joinUrl} size={200} label={`QR code to join game ${code}`} />
-            <p>
-              or visit <span className="font-semibold text-accent-2 break-all">{prettyUrl(joinUrl)}</span>
-              <br />
-              and enter code <strong className="font-display tracking-[0.25em]">{code}</strong>
-            </p>
+          <StepHeading n={2} title="Everyone joins" hint="On a phone or a computer, whichever they have handy" done={ready >= 3} />
+          <div className="grid gap-4 sm:grid-cols-2 items-start">
+            <div className="flex flex-col items-center gap-2 text-center rounded-2xl bg-black/20 p-3">
+              <span className="font-semibold">📱 On a phone</span>
+              <QrCode url={joinUrl} size={170} label={`QR code to join game ${code}`} />
+              <span className="text-sm text-muted">Point the camera at the code (it&apos;s on the TV too)</span>
+            </div>
+            <div className="flex flex-col gap-2 rounded-2xl bg-black/20 p-3">
+              <span className="font-semibold text-center">💻 On a computer</span>
+              <span className="text-sm text-muted">Open this link in any web browser:</span>
+              <span className="font-semibold text-accent-2 break-all">{prettyUrl(joinUrl)}</span>
+              <button
+                type="button"
+                className="btn btn-ghost !text-base"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`Join the game: ${joinUrl}`);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2500);
+                  } catch {
+                    window.prompt("Copy this join link:", joinUrl);
+                  }
+                }}
+              >
+                {copied ? "✓ Copied!" : "📋 Copy join link"}
+              </button>
+              <span className="text-sm text-muted">
+                Game code <strong className="font-display tracking-[0.25em] text-ink">{code}</strong>. They answer with the mouse,
+                or keys A–D and Enter.
+              </span>
+            </div>
           </div>
           {/\blocalhost|127\.0\.0\.1/.test(joinUrl) && (
             <Banner kind="info">

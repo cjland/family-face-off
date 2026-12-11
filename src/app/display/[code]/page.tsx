@@ -1127,7 +1127,7 @@ function TvLobby({ state }: { state: GameStateDTO }) {
               ? state.canControl
                 ? "Everyone ready? Press Start game!"
                 : "Waiting for the host to start the game"
-              : "Pick a game piece and answer 8 quick questions on your phone"}
+              : "Scan the code or open the link on a phone or computer to join"}
           </div>
           <NextArrow state={state} />
         </div>

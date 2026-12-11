@@ -4,7 +4,7 @@ import Link from "next/link";
 import { splitQuestion } from "@/lib/questionText";
 import { PreQuestionCountdown } from "@/components/PreQuestionCountdown";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PhotoPicker } from "@/components/PhotoButton";
 import { SloganPicker } from "@/components/SloganPicker";
 import { Questionnaire } from "@/components/Questionnaire";
@@ -458,6 +458,33 @@ function QuestionScreen({
   const locked = me.lockedOptionId;
   const timeUp = remaining <= 0 && !round.paused;
 
+  // Playing on a computer: A–D or 1–4 picks an answer, Enter locks it in.
+  const lockButton = useRef<HTMLButtonElement>(null);
+  const [hasKeyboard, setHasKeyboard] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setHasKeyboard(window.matchMedia("(pointer: fine)").matches), 0);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (me.isSubject || locked || round.paused) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      const k = e.key.toLowerCase();
+      const idx = "abcd".indexOf(k) >= 0 && k.length === 1 ? "abcd".indexOf(k) : "1234".indexOf(k) >= 0 && k.length === 1 ? "1234".indexOf(k) : -1;
+      if (idx >= 0 && idx < round.options.length) {
+        e.preventDefault();
+        setSelected(round.options[idx].id);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        lockButton.current?.click();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [me.isSubject, locked, round.paused, round.options]);
+
   if (me.isSubject) {
     return (
       <Centered title="This one's about you! 🎉">
@@ -593,6 +620,7 @@ function QuestionScreen({
           {/* Pinned to the bottom so it's always on screen, even on small phones with browser toolbars. */}
           <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#140c33] via-[#140c33]/95 to-transparent z-10">
             <button
+              ref={lockButton}
               className="btn btn-primary text-xl w-full"
               disabled={!selected || disabled}
               onClick={lock}
@@ -603,6 +631,12 @@ function QuestionScreen({
                   ? `Lock in ${LETTERS[round.options.findIndex((o) => o.id === selected)]}`
                   : "Pick an answer"}
             </button>
+            {hasKeyboard && (
+              <p className="mt-2 text-center text-sm text-muted">
+                On a computer? Press <kbd className="font-semibold">A</kbd>–<kbd className="font-semibold">D</kbd>, then{" "}
+                <kbd className="font-semibold">Enter</kbd>.
+              </p>
+            )}
           </div>
         </>
       )}

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_DRAFT, SettingsForm, type SettingsDraft } from "@/components/SettingsForm";
 import { ExpertSwitch, HowItRuns, StepHeading, Tabs, TapToConfirm } from "@/components/host/HostBits";
 import { SampleQuestion } from "@/components/host/SampleQuestion";
+import { NewHostGuide } from "@/components/host/NewHostGuide";
 import { Banner, Spinner, Stage, TitleMark } from "@/components/ui";
 import { api, ApiClientError } from "@/lib/client/api";
 import { loadPicks } from "@/lib/client/picks";
@@ -102,6 +103,7 @@ function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState(false);
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_1fr] items-center w-full max-w-4xl">
       <div className="flex flex-col gap-4">
@@ -109,7 +111,7 @@ function Login({ onDone }: { onDone: () => void }) {
         {[
           ["🔑", "Sign in", "with the host password"],
           ["🎮", "Pick a game", "Get Personal, Trivia, or your own questions"],
-          ["📺", "Put it on the TV", "everyone scans the QR code with their phone"],
+          ["📺", "Put it on the TV or a Teams call", "everyone joins on a phone or a computer"],
         ].map(([e, t, d], i) => (
           <div key={t} className="flex items-center gap-4 rounded-2xl bg-black/25 p-4">
             <span className="text-4xl" aria-hidden="true">{e}</span>
@@ -133,6 +135,8 @@ function Login({ onDone }: { onDone: () => void }) {
             onDone();
           } catch (err) {
             setError(err instanceof ApiClientError ? err.message : "Login failed.");
+            // Wrong password (not "too many tries"): show the owner's hint.
+            if (err instanceof ApiClientError && err.status === 401) setHint(true);
           } finally {
             setBusy(false);
           }
@@ -153,11 +157,17 @@ function Login({ onDone }: { onDone: () => void }) {
           required
         />
         {error && <Banner kind="error">{error}</Banner>}
+        {hint && (
+          <p className="rounded-xl bg-black/30 px-4 py-3 text-base" role="note">
+            💡 <strong>Hint:</strong> a type of fruit that is red and hangs from a tree, followed by the first 5 numbers in a
+            row.
+          </p>
+        )}
         <button className="btn btn-primary !text-xl" disabled={busy || !password}>
           {busy ? "Signing in…" : "Sign in →"}
         </button>
         <p className="text-sm text-muted">
-          Just playing? You don&apos;t need this. Scan the QR code on the TV instead.
+          Just playing? You don&apos;t need this. Scan the QR code on the TV, or open the join link you were sent.
         </p>
       </form>
     </div>
@@ -286,6 +296,8 @@ export default function HostDashboard() {
   const [filter, setFilter] = useState<string>("all");
   const [tab, setTab] = useState<Tab>("modes");
   const [busy, setBusy] = useState(false);
+  const [guideOpen, setGuideOpen] = useState<boolean | null>(null);
+  const [flash, setFlash] = useState(false);
   const [sample, setSample] = useState<{ mode: Mode; theme: SettingsDraft["theme"] } | null>(null);
   const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
@@ -364,6 +376,18 @@ export default function HostDashboard() {
     }, 0);
     return () => clearTimeout(t);
   }, []);
+
+  // The guide opens by itself until it has been closed once in this browser.
+  const showGuide = guideOpen ?? !prefs.guideSeen;
+  const closeGuide = () => {
+    setGuideOpen(false);
+    setPref("guideSeen", true);
+  };
+  const goToStart = () => {
+    document.getElementById("quick-start")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFlash(true);
+    setTimeout(() => setFlash(false), 2200);
+  };
 
   const allQuizzes = useMemo(() => [...BUILT_IN_QUIZZES, ...savedQuizzes], [savedQuizzes]);
   const liveGames = gamesList.filter((g) => LIVE.has(g.phase));
@@ -478,9 +502,14 @@ export default function HostDashboard() {
     <Stage theme={tab === "plan" ? draft.theme : quickTheme}>
       <main className="mx-auto max-w-6xl px-4 sm:px-5 py-6 flex flex-col gap-6">
         <header className="flex items-center justify-between gap-4 flex-wrap">
-          <Link href="/" aria-label="Home">
-            <TitleMark title="Family Face-Off" theme={quickTheme} size="sm" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/" className="btn btn-ghost !text-base" aria-label="Back to the main page">
+              🏠 Home
+            </Link>
+            <Link href="/" aria-hidden="true" tabIndex={-1}>
+              <TitleMark title="Family Face-Off" theme={quickTheme} size="sm" />
+            </Link>
+          </div>
           {me && (
             <nav className="flex flex-wrap items-center gap-2" aria-label="Host tools">
               {expert && (
@@ -513,6 +542,17 @@ export default function HostDashboard() {
           </div>
         ) : (
           <>
+            <NewHostGuide
+              open={showGuide}
+              onOpen={() => setGuideOpen(true)}
+              onClose={closeGuide}
+              onTryTrivia={() => {
+                setQuickMode("quiz");
+                setQuickQuiz("family-mix");
+                goToStart();
+              }}
+              onSample={() => setSample({ mode: quickMode, theme: quickTheme })}
+            />
             {message && <Banner kind={message.kind}>{message.text}</Banner>}
 
             {/* Games already going: jump in, or cancel (tap E-N-D to confirm). */}
@@ -544,7 +584,10 @@ export default function HostDashboard() {
             ))}
 
             {/* ---------- Quick start: the 99% path ---------- */}
-            <section className="panel p-5 sm:p-7 flex flex-col gap-6 border-accent" aria-labelledby="quick-start">
+            <section
+              className={`panel p-5 sm:p-7 flex flex-col gap-6 border-accent scroll-mt-4 transition-shadow ${flash ? "ring-4 ring-accent shadow-[0_0_40px_var(--accent)]" : ""}`}
+              aria-labelledby="quick-start"
+            >
               <div>
                 <h2 id="quick-start" className="font-display text-4xl font-bold">
                   ⚡ Start a game
@@ -650,7 +693,30 @@ export default function HostDashboard() {
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-t border-white/10 pt-5">
+              <div className="flex flex-col gap-2 border-t border-white/10 pt-5">
+                <span className="font-semibold">Where is everyone?</span>
+                <div className="flex gap-2 flex-wrap" role="radiogroup" aria-label="Where is everyone">
+                  {(
+                    [
+                      ["room", "🛋 In the same room (TV)"],
+                      ["teams", "💻 On a Teams call"],
+                    ] as const
+                  ).map(([v, l]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={prefs.venue === v}
+                      onClick={() => setPref("venue", v)}
+                      className={`btn ${prefs.venue === v ? "btn-primary" : "btn-ghost"} !text-base !min-h-[44px]`}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <button
                   className="btn btn-primary !text-2xl !px-10 !min-h-[64px] whitespace-nowrap"
                   disabled={busy || (quickMode === "custom" && quickGroups.length === 0)}
@@ -673,9 +739,11 @@ export default function HostDashboard() {
                     onChange={(e) => setPref("tvWindow", e.target.checked)}
                   />
                   <span>
-                    <span className="font-semibold">Open the TV screen in a new window</span>
+                    <span className="font-semibold">Open the game screen in a new window</span>
                     <span className="block text-sm text-muted">
-                      Drag that window onto the TV and press F for full screen. You can also open it later.
+                      {prefs.venue === "teams"
+                        ? "In Teams, press Share and pick that window, with sound on. You can also open it later."
+                        : "Drag that window onto the TV and press F for full screen. You can also open it later."}
                     </span>
                   </span>
                 </label>

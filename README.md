@@ -26,6 +26,12 @@ Below Start a game are four tabs: **🎮 Game modes** (what each mode is, step b
 
 The **🛠 Expert tools** switch at the top shows the advanced options: music, sound and announcer, characters, leaderboard pages, speed questions, trivia categories for bonus questions, demo players, phone simulation, Characters and Expansion pages, data cleanup and version info. It's off by default and remembered per browser.
 
+**New hosts:** an **👋 I'm new. How do I get a game going?** guide sits at the top of the host page. It opens by itself the first time in a browser, walks through the five steps, and covers what to do mid-game (pause, a closed TV window, someone dropping out, stopping). A wrong host password shows a hint (edit it in `src/app/host/page.tsx`).
+
+**TV or Teams call:** choose **In the same room (TV)** or **On a Teams call** under Start a game (also on the game screen). For Teams, open the game screen in a new window, share *that window* in Teams with sound on, and post the join link in the meeting chat (**📋 Copy join link**).
+
+**Phone or computer:** players can join on either. Phones scan the QR code; computers open the join link in any browser and can answer with the mouse or keys A–D (or 1–4) and Enter.
+
 A game that's still going shows at the top of the dashboard with **Jump in →** and **Cancel game**. Cancelling asks you to tap E, N, D in order, then ends the game for everyone. **👀 See a sample question** (next to Start the game, on each Game modes card, and in Plan a game) pops up a made-up question as the TV and a phone would show it, in the theme you picked, with a button to flip to the answer.
 
 The **About** box under Recent games shows the app's version, when the code was last updated, and a link back to this page.
