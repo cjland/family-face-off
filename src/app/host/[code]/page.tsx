@@ -327,7 +327,7 @@ function LobbyControls({
                 className="btn btn-ghost !text-base"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(`Join the game: ${joinUrl}`);
+                    await navigator.clipboard.writeText(joinUrl);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2500);
                   } catch {
@@ -387,7 +387,7 @@ function LobbyControls({
                 className="btn btn-ghost !text-base"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(`Join the game: ${joinUrl}`);
+                    await navigator.clipboard.writeText(joinUrl);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2500);
                   } catch {

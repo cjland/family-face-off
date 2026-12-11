@@ -5,6 +5,7 @@ import { splitQuestion } from "@/lib/questionText";
 import { PreQuestionCountdown } from "@/components/PreQuestionCountdown";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { toggleFullscreen, useComputerScale, usePlayerDevice } from "@/lib/client/device";
 import { PhotoPicker } from "@/components/PhotoButton";
 import { SloganPicker } from "@/components/SloganPicker";
 import { Questionnaire } from "@/components/Questionnaire";
@@ -38,6 +39,10 @@ export default function PlayPage() {
       ? null
       : new URLSearchParams(window.location.search).get("as"),
   );
+  // Asked when they joined; the simulated phones on the host's screen always use the phone layout.
+  const [device, setDevice] = usePlayerDevice();
+  const pc = device === "pc" && !as;
+  useComputerScale(pc);
   const { state, error, offsetMs, refresh } = useGameState(
     `/api/games/${code}/state?view=player${as ? `&as=${encodeURIComponent(as)}` : ""}`,
   );
@@ -86,13 +91,28 @@ export default function PlayPage() {
   return (
     <Stage theme={state.theme}>
       <main
-        className="mx-auto flex min-h-dvh max-w-lg flex-col gap-5 px-4 py-5"
+        className={`mx-auto flex min-h-dvh ${pc ? "max-w-5xl" : "max-w-lg"} flex-col gap-5 px-4 py-5`}
         inert={as ? true : undefined}
       >
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Avatar name={me.name} piece={me.piece} size={44} />
             <span className="font-semibold truncate">{me.name}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            {pc && (
+              <button type="button" className="btn btn-ghost !text-sm !min-h-[40px] !px-3" onClick={toggleFullscreen} title="Full screen on or off">
+                ⛶ Full screen
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost !text-sm !min-h-[40px] !px-3"
+              onClick={() => setDevice(pc ? "phone" : "pc")}
+              title={pc ? "Switch to the phone layout" : "Switch to the big computer layout"}
+            >
+              {pc ? "📱 Phone view" : "💻 Computer view"}
+            </button>
           </div>
           <span
             className="panel px-3 py-1 font-display text-lg tabular-nums"
@@ -460,6 +480,8 @@ function QuestionScreen({
 
   // Playing on a computer: A–D or 1–4 picks an answer, Enter locks it in.
   const lockButton = useRef<HTMLButtonElement>(null);
+  const [device] = usePlayerDevice();
+  const pc = device === "pc";
   const [hasKeyboard, setHasKeyboard] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setHasKeyboard(window.matchMedia("(pointer: fine)").matches), 0);
@@ -579,13 +601,13 @@ function QuestionScreen({
         </p>
       )}
       {round.paused && <Banner kind="info">The host paused the game.</Banner>}
-      <div className="grid gap-2.5" role="group" aria-label="Answer choices">
+      <div className={`grid gap-2.5 ${pc ? "sm:grid-cols-2 gap-4" : ""}`} role="group" aria-label="Answer choices">
         {round.options.map((o, i) => (
           <AnswerTile
             key={o.id}
             index={i}
             option={o}
-            size="md"
+            size={pc ? "lg" : "md"}
             state={
               locked
                 ? o.id === locked

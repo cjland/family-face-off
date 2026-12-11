@@ -10,6 +10,8 @@ import { Avatar, Banner, Spinner, Stage, TitleMark } from "@/components/ui";
 import { api, ApiClientError } from "@/lib/client/api";
 import type { GameStateDTO } from "@/lib/dto";
 import { PIECES } from "@/lib/pieces";
+import { DeviceChoice } from "@/components/DeviceChoice";
+import { usePlayerDevice, useComputerScale } from "@/lib/client/device";
 import type { Theme } from "@/lib/settings";
 
 type Info = { title: string; familyName: string | null; theme: Theme; open: boolean; taken: string[]; pieces?: string[]; labels?: Record<string, string> };
@@ -27,6 +29,8 @@ export default function JoinPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
+  const [device, setDevice, loaded] = usePlayerDevice();
+  useComputerScale(device === "pc");
 
   // Already joined on this device? Go straight back into the game.
   useEffect(() => {
@@ -83,7 +87,7 @@ export default function JoinPage() {
 
   return (
     <Stage theme={theme}>
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
+      <main className={`mx-auto flex min-h-dvh ${device === "pc" ? "max-w-2xl" : "max-w-md"} flex-col justify-center gap-6 px-4 py-8`}>
         <TitleMark title={info?.title ?? "Family Face-Off"} family={info?.familyName} theme={theme} size="md" />
         {fatal ? (
           <div className="flex flex-col gap-4">
@@ -92,6 +96,8 @@ export default function JoinPage() {
               Try another code
             </Link>
           </div>
+        ) : loaded && !device ? (
+          <DeviceChoice onPick={setDevice} />
         ) : (
           <form
             className="panel p-5 flex flex-col gap-4"
