@@ -8,7 +8,7 @@ export const THEME_INFO: Record<
     /** Small line over the title, e.g. "Christmas Edition". */
     edition: string | null;
     /** Decorations drifting across the screen. */
-    decor: "leaf" | "snow" | "football" | "balloon" | null;
+    decor: "leaf" | "snow" | "football" | "balloon" | "sparkle" | null;
     /** Final-podium confetti. */
     confetti: string[];
   }
@@ -18,4 +18,5 @@ export const THEME_INFO: Record<
   christmas: { label: "Christmas", edition: "Christmas Edition", decor: "snow", confetti: ["#d62839", "#1f8a4c", "#f4d35e", "#ffffff"] },
   football: { label: "Football", edition: "Game Day Edition", decor: "football", confetti: ["#ffffff", "#2fbf71", "#c8662d", "#ffd23f"] },
   birthday: { label: "Birthday", edition: "Birthday Edition", decor: "balloon", confetti: ["#ff5d8f", "#4cc9f0", "#ffd23f", "#9b5de5", "#00f5d4"] },
+  newyear: { label: "New Year's", edition: "New Year's Edition", decor: "sparkle", confetti: ["#f6d365", "#e8e8f0", "#ffffff", "#c9a227", "#7f9cf5"] },
 };

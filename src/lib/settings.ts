@@ -2,7 +2,7 @@ import { BOARD_IDS, DEFAULT_BOARDS } from "./boards";
 import { PIECE_GROUP_IDS } from "@/lib/pieces";
 import { z } from "zod";
 
-export const THEMES = ["classic", "thanksgiving", "christmas", "football", "birthday"] as const;
+export const THEMES = ["classic", "thanksgiving", "christmas", "football", "birthday", "newyear"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const MUSIC = ["gameshow", "suspense", "lounge", "off"] as const;

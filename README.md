@@ -26,6 +26,8 @@ Below Start a game are four tabs: **🎮 Game modes** (what each mode is, step b
 
 The **🛠 Expert tools** switch at the top shows the advanced options: music, sound and announcer, characters, leaderboard pages, speed questions, trivia categories for bonus questions, demo players, phone simulation, Characters and Expansion pages, data cleanup and version info. It's off by default and remembered per browser.
 
+A game that's still going shows at the top of the dashboard with **Jump in →** and **Cancel game**. Cancelling asks you to tap E, N, D in order, then ends the game for everyone. **👀 See a sample question** (next to Start the game, on each Game modes card, and in Plan a game) pops up a made-up question as the TV and a phone would show it, in the theme you picked, with a button to flip to the answer.
+
 The **About** box under Recent games shows the app's version, when the code was last updated, and a link back to this page.
 
 <table>
@@ -479,7 +481,7 @@ Host → **🧩 Characters**: put any character's head on any costume, fit the h
 
 ## Themes and countdown
 
-Themes: Classic, Thanksgiving, Christmas, Football (Game Day), Birthday. The countdown before each question can be 8, 5, 4 or 3 seconds (the announcer calls 5 to 1).
+Themes: Classic, Thanksgiving, Christmas, Football (Game Day), Birthday, New Year's (midnight and gold with twinkling sparkles). The countdown before each question can be 8, 5, 4 or 3 seconds (the announcer calls 5 to 1).
 
 ## Trivia, quiz types and quick start
 

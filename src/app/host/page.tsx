@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DEFAULT_DRAFT, SettingsForm, type SettingsDraft } from "@/components/SettingsForm";
-import { ExpertSwitch, HowItRuns, StepHeading, Tabs } from "@/components/host/HostBits";
+import { ExpertSwitch, HowItRuns, StepHeading, Tabs, TapToConfirm } from "@/components/host/HostBits";
+import { SampleQuestion } from "@/components/host/SampleQuestion";
 import { Banner, Spinner, Stage, TitleMark } from "@/components/ui";
 import { api, ApiClientError } from "@/lib/client/api";
 import { loadPicks } from "@/lib/client/picks";
@@ -285,6 +286,7 @@ export default function HostDashboard() {
   const [filter, setFilter] = useState<string>("all");
   const [tab, setTab] = useState<Tab>("modes");
   const [busy, setBusy] = useState(false);
+  const [sample, setSample] = useState<{ mode: Mode; theme: SettingsDraft["theme"] } | null>(null);
   const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
   // Quick start
@@ -415,6 +417,20 @@ export default function HostDashboard() {
     });
   };
 
+  /** Cancel = the host's "end game" action: everyone's phone and the TV go to the end screen. */
+  const cancelGame = async (code: string) => {
+    setBusy(true);
+    try {
+      await api(`/api/games/${code}/action`, { method: "POST", body: { action: "end" } });
+      setMessage({ kind: "success", text: `Game ${code} was cancelled.` });
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Couldn't cancel that game." });
+    } finally {
+      setBusy(false);
+      void load();
+    }
+  };
+
   const likeThis = (g: GameRow) => {
     if (!g.settings) return;
     setDraft({ ...DEFAULT_DRAFT, ...(g.settings as Partial<SettingsDraft>) } as SettingsDraft);
@@ -496,9 +512,9 @@ export default function HostDashboard() {
           <>
             {message && <Banner kind={message.kind}>{message.text}</Banner>}
 
-            {/* A game already going: one tap to get back to it. */}
-            {liveGames.slice(0, 2).map((g) => (
-              <div key={g.code} className="panel-strong p-4 flex items-center gap-4 flex-wrap">
+            {/* Games already going: jump in, or cancel (tap E-N-D to confirm). */}
+            {liveGames.map((g) => (
+              <div key={g.code} className="panel-strong p-4 flex items-center gap-3 flex-wrap">
                 <span className="text-3xl" aria-hidden="true">🟢</span>
                 <span className="flex-1 min-w-[200px]">
                   <strong className="font-display text-xl">
@@ -509,8 +525,18 @@ export default function HostDashboard() {
                   </span>
                 </span>
                 <Link className="btn btn-primary !text-base" href={`/host/${g.code}`}>
-                  Jump back in →
+                  Jump in →
                 </Link>
+                <TapToConfirm
+                  trigger="Cancel game"
+                  triggerClassName="btn btn-ghost !text-base hover:!border-bad"
+                  title={`Cancel game ${g.code}?`}
+                  body="This ends the game for everyone right now. Phones and the TV go to the end screen. It can't be undone."
+                  confirmLabel="Yes, cancel the game"
+                  keepLabel="No, keep it"
+                  busy={busy}
+                  onConfirm={() => void cancelGame(g.code)}
+                />
               </div>
             ))}
 
@@ -629,6 +655,13 @@ export default function HostDashboard() {
                 >
                   {busy ? "Starting…" : "Start the game →"}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost !text-base"
+                  onClick={() => setSample({ mode: quickMode, theme: quickTheme })}
+                >
+                  👀 See a sample question
+                </button>
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -684,15 +717,24 @@ export default function HostDashboard() {
                       <p className="text-sm">
                         <span className="text-muted">Great for:</span> {m.goodFor}
                       </p>
-                      <button
-                        className="btn btn-primary !text-base mt-auto"
-                        onClick={() => {
-                          setQuickMode(m.id);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                      >
-                        Play {m.name} →
-                      </button>
+                      <div className="flex gap-2 mt-auto flex-wrap">
+                        <button
+                          className="btn btn-primary !text-base flex-1"
+                          onClick={() => {
+                            setQuickMode(m.id);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                        >
+                          Play {m.name} →
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost !text-base"
+                          onClick={() => setSample({ mode: m.id, theme: quickTheme })}
+                        >
+                          👀 Sample
+                        </button>
+                      </div>
                     </section>
                   ))}
                 </div>
@@ -741,6 +783,13 @@ export default function HostDashboard() {
                     onClick={() => create({ title, settings: draft, familyId: familyId || undefined })}
                   >
                     {busy ? "Creating…" : "Create game →"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost !text-base self-start"
+                    onClick={() => setSample({ mode: draft.mode, theme: draft.theme })}
+                  >
+                    👀 See a sample question
                   </button>
                 </section>
               )}
@@ -821,8 +870,11 @@ export default function HostDashboard() {
                                 })}
                               </span>
                             </span>
-                            <Link className="btn btn-ghost !text-sm !min-h-[44px] !px-4" href={`/host/${g.code}`}>
-                              Open
+                            <Link
+                              className={`btn ${LIVE.has(g.phase) ? "btn-primary" : "btn-ghost"} !text-sm !min-h-[44px] !px-4`}
+                              href={`/host/${g.code}`}
+                            >
+                              {LIVE.has(g.phase) ? "Jump in" : "Open"}
                             </Link>
                             {g.settings && (
                               <button
@@ -853,6 +905,7 @@ export default function HostDashboard() {
             </div>
 
             {expert && <AboutPanel />}
+            {sample && <SampleQuestion mode={sample.mode} theme={sample.theme} onClose={() => setSample(null)} />}
           </>
         )}
       </main>

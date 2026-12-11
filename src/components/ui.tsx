@@ -96,10 +96,20 @@ const DECOR_COLORS: Record<string, string[]> = {
   snow: ["#ffffff", "#e6f2ff", "#ffffff", "#d7ecff"],
   football: ["#8a4a1f"],
   balloon: ["#ff5d8f", "#4cc9f0", "#ffd23f", "#9b5de5", "#00c49a"],
+  sparkle: ["#f6d365", "#e8e8f0", "#ffe9a8", "#c0c8ff"],
 };
 
-/** Leaves, snow, footballs or balloons drifting behind everything (hidden with reduced motion). */
-function Decor({ kind }: { kind: "leaf" | "snow" | "football" | "balloon" }) {
+/** New Year's: a four-point twinkle star. */
+function Sparkle({ color, size }: { color: string; size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="twinkle">
+      <path d="M12 0c.9 6.4 5.6 11.1 12 12-6.4.9-11.1 5.6-12 12-.9-6.4-5.6-11.1-12-12C6.4 11.1 11.1 6.4 12 0z" fill={color} />
+    </svg>
+  );
+}
+
+/** Leaves, snow, sparkles, footballs or balloons drifting behind everything (hidden with reduced motion). */
+function Decor({ kind }: { kind: "leaf" | "snow" | "football" | "balloon" | "sparkle" }) {
   const colors = DECOR_COLORS[kind];
   return (
     <div className="leaves" aria-hidden="true">
@@ -127,6 +137,8 @@ function Decor({ kind }: { kind: "leaf" | "snow" | "football" | "balloon" }) {
               <Snowflake color={color} size={size} />
             ) : kind === "football" ? (
               <Football size={size} />
+            ) : kind === "sparkle" ? (
+              <Sparkle color={color} size={size * 0.8} />
             ) : (
               <Balloon color={color} size={size} />
             )}

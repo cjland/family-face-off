@@ -13,7 +13,7 @@ import { useGameState, useServerNow } from "@/hooks/useGameState";
 import { api, ApiClientError, joinUrlFor, prettyUrl } from "@/lib/client/api";
 import type { GameStateDTO } from "@/lib/dto";
 import { isPhotoPiece } from "@/lib/pieces";
-import { ExpertSwitch, StepHeading, TvFrame } from "@/components/host/HostBits";
+import { ExpertSwitch, StepHeading, TapToConfirm, TvFrame } from "@/components/host/HostBits";
 import { TV_WINDOW_NAME, useHostPrefs } from "@/lib/client/prefs";
 
 type Preview = {
@@ -181,80 +181,18 @@ export default function HostConsole() {
   );
 }
 
-/**
- * Ending the game is deliberately hard to do by accident: a small, separate link opens a
- * confirmation that requires typing END.
- */
+/** Ending the game is deliberately hard to do by accident: tap E, N, D to confirm. */
 function EndButton({ busy, onEnd }: { busy: boolean; onEnd: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className="ml-auto text-sm text-muted underline underline-offset-4 min-h-[44px] px-2 hover:text-bad"
-        disabled={busy}
-        onClick={() => setOpen(true)}
-      >
-        End game early…
-      </button>
-    );
-  }
-  const ok = typed.trim().toUpperCase() === "END";
   return (
-    <div className="basis-full panel-strong !border-bad p-4 flex flex-col gap-3 pop-in" role="alertdialog" aria-labelledby="end-title">
-      <p id="end-title" className="font-display text-xl font-bold text-bad">Are you sure you want to end the game?</p>
-      <p className="text-sm text-muted">This ends it for everyone and jumps straight to the final results. It can&apos;t be undone.</p>
-      <div className="flex flex-col gap-2">
-        <span className="text-sm" id="end-letters">
-          Tap <strong>E</strong>, <strong>N</strong>, <strong>D</strong> in order to confirm
-        </span>
-        {/* No typing: tap the three letters in order (a wrong tap starts over). */}
-        <div className="flex gap-2" role="group" aria-labelledby="end-letters">
-          {["E", "N", "D"].map((letter, i) => {
-            const done = typed.length > i;
-            return (
-              <button
-                key={letter}
-                type="button"
-                aria-label={`Tap ${letter}`}
-                aria-pressed={done}
-                className={`w-16 h-16 rounded-2xl font-display text-3xl font-bold border-2 transition ${
-                  done ? "bg-bad text-white border-bad" : "bg-black/30 border-white/25 hover:border-white/60"
-                }`}
-                onClick={() => setTyped((t) => ("END".startsWith(t + letter) ? t + letter : ""))}
-              >
-                {letter}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="flex gap-3">
-        <button
-          type="button"
-          className="btn btn-danger !text-base"
-          disabled={!ok || busy}
-          onClick={() => {
-            onEnd();
-            setOpen(false);
-            setTyped("");
-          }}
-        >
-          Yes, end the game
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost !text-base"
-          onClick={() => {
-            setOpen(false);
-            setTyped("");
-          }}
-        >
-          Keep playing
-        </button>
-      </div>
-    </div>
+    <TapToConfirm
+      trigger="End game early…"
+      triggerClassName="ml-auto text-sm text-muted underline underline-offset-4 min-h-[44px] px-2 hover:text-bad"
+      title="Are you sure you want to end the game?"
+      body="This ends it for everyone and jumps straight to the final results. It can't be undone."
+      confirmLabel="Yes, end the game"
+      busy={busy}
+      onConfirm={onEnd}
+    />
   );
 }
 

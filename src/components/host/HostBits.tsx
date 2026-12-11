@@ -237,3 +237,100 @@ export function StepHeading({ n, title, done, hint }: { n: number; title: string
     </div>
   );
 }
+
+/* ---------------- "Are you sure?": tap E, N, D in order ---------------- */
+
+/**
+ * Hard-to-do-by-accident confirmation: a small trigger opens a box where the host taps three
+ * letters in order (a wrong tap starts over) before the red button works.
+ */
+export function TapToConfirm({
+  trigger,
+  triggerClassName = "text-sm text-muted underline underline-offset-4 min-h-[44px] px-2 hover:text-bad",
+  title,
+  body,
+  confirmLabel,
+  keepLabel = "Keep playing",
+  word = "END",
+  busy,
+  onConfirm,
+}: {
+  trigger: React.ReactNode;
+  triggerClassName?: string;
+  title: string;
+  body: string;
+  confirmLabel: string;
+  keepLabel?: string;
+  word?: string;
+  busy?: boolean;
+  onConfirm: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const close = () => {
+    setOpen(false);
+    setTyped("");
+  };
+  if (!open) {
+    return (
+      <button type="button" className={triggerClassName} disabled={busy} onClick={() => setOpen(true)}>
+        {trigger}
+      </button>
+    );
+  }
+  const letters = word.split("");
+  const ok = typed === word;
+  return (
+    <div className="basis-full panel-strong !border-bad p-4 flex flex-col gap-3 pop-in" role="alertdialog" aria-label={title}>
+      <p className="font-display text-xl font-bold text-bad">{title}</p>
+      <p className="text-sm text-muted">{body}</p>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm">
+          Tap{" "}
+          {letters.map((l, i) => (
+            <span key={i}>
+              <strong>{l}</strong>
+              {i < letters.length - 1 ? ", " : ""}
+            </span>
+          ))}{" "}
+          in order to confirm
+        </span>
+        <div className="flex gap-2" role="group" aria-label="Confirmation letters">
+          {letters.map((letter, i) => {
+            const done = typed.length > i;
+            return (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Tap ${letter}`}
+                aria-pressed={done}
+                className={`w-16 h-16 rounded-2xl font-display text-3xl font-bold border-2 transition ${
+                  done ? "bg-bad text-white border-bad" : "bg-black/30 border-white/25 hover:border-white/60"
+                }`}
+                onClick={() => setTyped((t) => (word.startsWith(t + letter) ? t + letter : ""))}
+              >
+                {letter}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex gap-3 flex-wrap">
+        <button
+          type="button"
+          className="btn btn-danger !text-base"
+          disabled={!ok || busy}
+          onClick={() => {
+            onConfirm();
+            close();
+          }}
+        >
+          {confirmLabel}
+        </button>
+        <button type="button" className="btn btn-ghost !text-base" onClick={close}>
+          {keepLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
