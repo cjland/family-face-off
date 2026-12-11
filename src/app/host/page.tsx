@@ -11,7 +11,7 @@ import { Banner, Spinner, Stage, TitleMark } from "@/components/ui";
 import { api, ApiClientError } from "@/lib/client/api";
 import { loadPicks } from "@/lib/client/picks";
 import { TV_WINDOW_NAME, useHostPrefs } from "@/lib/client/prefs";
-import { groupDisplayName, groupStoredName, type GroupKind } from "@/lib/groups";
+import { groupDisplayName, groupKind, groupStoredName, type GroupKind } from "@/lib/groups";
 import { defaultBonusCount } from "@/lib/bonus";
 import { OVERHEAD_SECONDS_PER_QUESTION, plannedMinutes, plannedQuestions } from "@/lib/plan";
 import { THEMES } from "@/lib/settings";
@@ -405,7 +405,8 @@ export default function HostDashboard() {
   const quickStart = () => {
     const quiz = allQuizzes.find((q) => q.id === quickQuiz) ?? BUILT_IN_QUIZZES[0];
     void create({
-      title: "Family Face-Off",
+      // A work team plays "Team Face-Off"; families keep the usual name.
+      title: groupKind(familiesList.find((f) => f.id === familyId)?.name ?? "") === "team" ? "Team Face-Off" : "Family Face-Off",
       familyId: familyId || undefined,
       settings: {
         ...DEFAULT_DRAFT,
@@ -649,7 +650,7 @@ export default function HostDashboard() {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-t border-white/10 pt-5">
                 <button
-                  className="btn btn-primary !text-2xl !px-10 !min-h-[64px]"
+                  className="btn btn-primary !text-2xl !px-10 !min-h-[64px] whitespace-nowrap"
                   disabled={busy || (quickMode === "custom" && quickGroups.length === 0)}
                   onClick={quickStart}
                 >

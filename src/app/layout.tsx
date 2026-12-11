@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/fredoka";
+// Corporate theme typeface (NiCE's brand font). Browsers only download it when that theme is on screen.
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/be-vietnam-pro/700.css";
+import "@fontsource/be-vietnam-pro/800.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

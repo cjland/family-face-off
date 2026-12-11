@@ -481,7 +481,7 @@ Host → **🧩 Characters**: put any character's head on any costume, fit the h
 
 ## Themes and countdown
 
-Themes: Classic, Thanksgiving, Christmas, Football (Game Day), Birthday, New Year's (midnight and gold with twinkling sparkles). The countdown before each question can be 8, 5, 4 or 3 seconds (the announcer calls 5 to 1).
+Themes: Classic, Thanksgiving, Christmas, Football (Game Day), Birthday, New Year's (midnight and gold with twinkling sparkles), Corporate (NiCE brand colors and the Be Vietnam Pro typeface, flatter and squarer, for work groups). The countdown before each question can be 8, 5, 4 or 3 seconds (the announcer calls 5 to 1).
 
 ## Trivia, quiz types and quick start
 

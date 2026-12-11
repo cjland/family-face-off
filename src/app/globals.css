@@ -357,6 +357,72 @@ body {
   --bad: #ff6b81;
 }
 
+/*
+ * Corporate: NiCE brand colors (brand guidelines, 2025). Charcoal #21212b with NiCE blue #3694fc
+ * dominant, electric blue / indigo / teal / coral from the secondary palette, Be Vietnam Pro type.
+ * Flatter and squarer than the game-show themes: no 3D buttons, no bulbs, no falling decor.
+ */
+[data-theme="corporate"] {
+  --bg-1: #21212b;
+  --bg-2: #0d2f6e;
+  --bg-glow: rgba(54, 148, 252, 0.4);
+  --text: #ffffff;
+  --muted: #c9d3e6;
+  --accent: #3694fc;
+  --accent-2: #a7d0fe;
+  --accent-ink: #21212b;
+  --panel: rgba(255, 255, 255, 0.06);
+  --panel-strong: rgba(20, 20, 30, 0.85);
+  --panel-border: rgba(167, 208, 254, 0.28);
+  --tile-a: #025afb;
+  --tile-b: #6100ff;
+  --tile-c: #c8326a;
+  --tile-d: #007a6a;
+  --good: #00e2a0;
+  --bad: #ff5b8a;
+}
+[data-theme="corporate"],
+[data-theme="corporate"] .font-display,
+[data-theme="corporate"] .btn,
+[data-theme="corporate"] .tile {
+  font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+}
+[data-theme="corporate"] .font-display {
+  letter-spacing: -0.01em;
+}
+[data-theme="corporate"] .btn {
+  border-radius: 0.6rem;
+  font-weight: 600;
+}
+[data-theme="corporate"] .btn-primary {
+  background: var(--accent);
+  box-shadow: 0 6px 18px rgba(54, 148, 252, 0.35);
+}
+[data-theme="corporate"] .panel {
+  border-radius: 0.9rem;
+}
+[data-theme="corporate"] .panel-strong {
+  border-radius: 1rem;
+}
+[data-theme="corporate"] .tile {
+  border-radius: 0.7rem;
+  border-width: 2px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+}
+[data-theme="corporate"] .tile-badge {
+  border-radius: 0.5rem;
+}
+[data-theme="corporate"] .marquee {
+  border-width: 2px;
+  border-radius: 0.8rem;
+  box-shadow: 0 0 36px rgba(54, 148, 252, 0.35);
+}
+[data-theme="corporate"] .gold-text {
+  background: linear-gradient(90deg, #ffffff, var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
 /* New Year's: sparkles twinkle as they drift down. */
 .twinkle {
   animation: twinkle 1.6s ease-in-out infinite alternate;
