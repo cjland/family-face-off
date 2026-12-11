@@ -1,5 +1,6 @@
 "use client";
 
+import { groupDisplayName } from "@/lib/groups";
 import { BONUS_PIECE, TRIVIA_PIECE } from "@/lib/bonus";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -182,7 +183,7 @@ export function TitleMark({
       )}
       {family && (
         <span className={`font-display text-ink/90 mb-1 ${sub}`}>
-          The {family} Family
+          {groupDisplayName(family)}
         </span>
       )}
       <h1

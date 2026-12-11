@@ -1,5 +1,6 @@
 "use client";
 
+import { groupDisplayName } from "@/lib/groups";
 import { THEME_INFO } from "@/lib/themes";
 import { LogoSting } from "@/components/tv/LogoSting";
 import { QuestionCountPicker } from "@/components/QuestionCountPicker";
@@ -566,7 +567,7 @@ function TvScreen({
             <LogoSting
               title={state.title}
               family={
-                state.familyName ? `The ${state.familyName} Family` : null
+                state.familyName ? groupDisplayName(state.familyName) : null
               }
             />
             <p className="font-display text-7xl font-bold pulse-soft">
@@ -3441,7 +3442,7 @@ function TvFinal({
           <Podium standings={standings} size="tv" />
           <p className="text-3xl text-muted">
             Thanks for playing, everyone. What a{" "}
-            {state.familyName ? `${state.familyName} family` : "family"}!
+            {state.familyName ? groupDisplayName(state.familyName).replace(/^The /, "") : "group"}!
           </p>
         </div>
         <div className="panel p-6 flex flex-col gap-4 min-h-0">

@@ -111,7 +111,7 @@ const MODES = [
     emoji: "📝",
     label: "Custom",
     about:
-      "Your own questions, uploaded with the template in Question library below.",
+      "Your own questions, uploaded with the spreadsheet template in the Question library tab.",
   },
 ] as const;
 
@@ -147,8 +147,8 @@ function GroupPicker({
   if (!groups.length)
     return (
       <p className="text-sm text-muted">
-        No uploaded questions yet. Use <strong>Question library</strong> on the
-        host page: download the template, fill it in, and upload it.
+        No uploaded questions yet. Use the <strong>Question library</strong> tab on
+        the host page: download the template, fill it in, and upload it.
       </p>
     );
   return (
@@ -673,7 +673,10 @@ export function SettingsForm({
   aiAvailable,
   aside,
   picked,
+  expert = true,
 }: {
+  /** false hides the advanced options (music, characters, TV extras…); the basics stay. */
+  expert?: boolean;
   /** Library picks already saved on the game (lobby), when the draft doesn't carry the ids. */
   picked?: { prompts: number; questions: number };
   value: SettingsDraft;
@@ -725,7 +728,8 @@ export function SettingsForm({
               apply={(patch) => onChange({ ...value, ...patch })}
             />
           )}
-        {value.mode === "personal" &&
+        {expert &&
+          value.mode === "personal" &&
           value.bonusQuestions &&
           !(value.questionIds?.length || picked?.questions) && (
             <CategoryPicker value={value} set={set} />
@@ -762,6 +766,7 @@ export function SettingsForm({
             )}
           </div>
         </fieldset>
+        {expert && (
         <fieldset>
           <legend className="font-semibold mb-2">
             Music while people choose
@@ -788,6 +793,7 @@ export function SettingsForm({
             Plays on the TV while people choose (needs TV sound on).
           </span>
         </fieldset>
+        )}
         <div>
           <p className="font-semibold">Scoring</p>
           <p className="text-sm text-muted">
@@ -837,6 +843,7 @@ export function SettingsForm({
               )}
             </>
           )}
+          {expert && (
           <Toggle
             id="speedQuestions"
             label="⚡ Speed questions"
@@ -844,7 +851,8 @@ export function SettingsForm({
             checked={value.speedQuestions}
             onChange={(v) => set("speedQuestions", v)}
           />
-          {value.speedQuestions && (
+          )}
+          {expert && value.speedQuestions && (
             <div className="flex flex-col gap-2 pl-9">
               <div
                 className="flex items-center gap-2 flex-wrap"
@@ -892,6 +900,23 @@ export function SettingsForm({
         </div>
         {aside && <div className="pt-2">{aside}</div>}
       </div>
+      {!expert && (
+        <div className="lg:col-span-2 flex flex-col gap-1">
+          <Toggle
+            id="autoNext"
+            label="Autoplay (recommended)"
+            hint="The game runs itself: question, answer, leaderboard, next. You can pause any time."
+            checked={value.autoNext}
+            onChange={(v) => set("autoNext", v)}
+          />
+          <p className="text-sm text-muted pl-9">
+            Sound, announcer, characters, speed questions and more: turn on{" "}
+            <strong>🛠 Expert tools</strong> at the top of the page.
+          </p>
+        </div>
+      )}
+      {expert && (
+      <>
       <fieldset className="lg:col-span-2">
         <legend className="font-semibold mb-1">
           Characters players can pick
@@ -1090,6 +1115,8 @@ export function SettingsForm({
           />
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

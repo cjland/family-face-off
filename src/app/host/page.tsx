@@ -3,22 +3,19 @@
 import { QuestionLibrary } from "@/components/QuestionLibrary";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import {
-  DEFAULT_DRAFT,
-  SettingsForm,
-  type SettingsDraft,
-} from "@/components/SettingsForm";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DEFAULT_DRAFT, SettingsForm, type SettingsDraft } from "@/components/SettingsForm";
+import { ExpertSwitch, HowItRuns, StepHeading, Tabs } from "@/components/host/HostBits";
 import { Banner, Spinner, Stage, TitleMark } from "@/components/ui";
 import { api, ApiClientError } from "@/lib/client/api";
 import { loadPicks } from "@/lib/client/picks";
+import { TV_WINDOW_NAME, useHostPrefs } from "@/lib/client/prefs";
+import { groupDisplayName, groupStoredName, type GroupKind } from "@/lib/groups";
+import { defaultBonusCount } from "@/lib/bonus";
+import { OVERHEAD_SECONDS_PER_QUESTION, plannedMinutes, plannedQuestions } from "@/lib/plan";
 import { THEMES } from "@/lib/settings";
 import { THEME_INFO } from "@/lib/themes";
-import {
-  BUILT_IN_QUIZZES,
-  quizSettings,
-  type QuizPreset,
-} from "@/lib/quizPresets";
+import { BUILT_IN_QUIZZES, quizSettings, type QuizPreset } from "@/lib/quizPresets";
 
 type GameRow = {
   code: string;
@@ -34,87 +31,273 @@ type GameRow = {
 };
 type FamilyRow = { id: string; name: string; gameCount: number };
 type Me = { host: true; aiAvailable: boolean; demoTools: boolean };
+type CustomGroup = { name: string; count: number };
+type Mode = "personal" | "quiz" | "custom";
+type Tab = "modes" | "plan" | "library" | "recent";
 
 const PHASE_LABEL: Record<string, string> = {
-  LOBBY: "In lobby",
+  LOBBY: "Waiting for players",
   PREPARING: "Getting ready",
   QUESTION: "Playing",
   REVEAL: "Playing",
+  LEADERBOARD: "Playing",
   FINISHED: "Finished",
   CANCELLED: "Cancelled",
 };
+const LIVE = new Set(["LOBBY", "PREPARING", "QUESTION", "REVEAL", "LEADERBOARD"]);
+
+const MODE_CARDS: {
+  id: Mode;
+  emoji: string;
+  name: string;
+  tagline: string;
+  steps: [string, string][];
+  goodFor: string;
+}[] = [
+  {
+    id: "personal",
+    emoji: "🙋",
+    name: "Get Personal",
+    tagline: "How well do you know each other?",
+    steps: [
+      ["📱", "Everyone answers 8 quick questions about themselves on their phone"],
+      ["📺", "The TV asks: “What is Sam's favorite food?”"],
+      ["👆", "Everyone else guesses A, B, C or D"],
+      ["🏆", "1,000 points for each right guess"],
+    ],
+    goodFor: "Families, reunions, and team icebreakers",
+  },
+  {
+    id: "quiz",
+    emoji: "🧠",
+    name: "Trivia Quiz",
+    tagline: "Ready-made trivia. Nothing to fill in.",
+    steps: [
+      ["📱", "Everyone joins with the QR code"],
+      ["🎯", "Pick a quiz type: Family Mix, Movie Night, Brainiac…"],
+      ["📺", "Questions go easy to hard on the TV"],
+      ["⚡", "Right answers score, quickest gets a little extra"],
+    ],
+    goodFor: "Quick games, mixed ages, and work groups",
+  },
+  {
+    id: "custom",
+    emoji: "📝",
+    name: "Custom",
+    tagline: "Your own questions.",
+    steps: [
+      ["⬇️", "Download the spreadsheet template (Question library tab)"],
+      ["✏️", "Fill in questions and 4 choices each"],
+      ["⬆️", "Upload it and pick your groups"],
+      ["📺", "Play it just like trivia"],
+    ],
+    goodFor: "Company trivia, training refreshers, family history",
+  },
+];
+
+/* ================= Sign in ================= */
 
 function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <form
-      className="panel p-6 w-full max-w-md flex flex-col gap-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError(null);
-        try {
-          await api("/api/host/login", { method: "POST", body: { password } });
-          onDone();
-        } catch (err) {
-          setError(
-            err instanceof ApiClientError ? err.message : "Login failed.",
-          );
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <h2 className="font-display text-3xl font-bold">Host sign in</h2>
-      <label htmlFor="pw" className="font-semibold">
-        Host password
-      </label>
-      <input
-        id="pw"
-        className="input"
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-      />
-      {error && <Banner kind="error">{error}</Banner>}
-      <button className="btn btn-primary" disabled={busy || !password}>
-        {busy ? "Signing in…" : "Sign in"}
-      </button>
-    </form>
+    <div className="grid gap-6 md:grid-cols-[1fr_1fr] items-center w-full max-w-4xl">
+      <div className="flex flex-col gap-4">
+        <h2 className="font-display text-4xl font-bold">Host a game in 3 steps</h2>
+        {[
+          ["🔑", "Sign in", "with the host password"],
+          ["🎮", "Pick a game", "Get Personal, Trivia, or your own questions"],
+          ["📺", "Put it on the TV", "everyone scans the QR code with their phone"],
+        ].map(([e, t, d], i) => (
+          <div key={t} className="flex items-center gap-4 rounded-2xl bg-black/25 p-4">
+            <span className="text-4xl" aria-hidden="true">{e}</span>
+            <span>
+              <span className="font-display text-xl font-bold block">
+                {i + 1}. {t}
+              </span>
+              <span className="text-muted">{d}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <form
+        className="panel p-6 flex flex-col gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            await api("/api/host/login", { method: "POST", body: { password } });
+            onDone();
+          } catch (err) {
+            setError(err instanceof ApiClientError ? err.message : "Login failed.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 className="font-display text-3xl font-bold">Host sign in</h2>
+        <label htmlFor="pw" className="font-semibold">
+          Host password
+        </label>
+        <input
+          id="pw"
+          className="input"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+        {error && <Banner kind="error">{error}</Banner>}
+        <button className="btn btn-primary !text-xl" disabled={busy || !password}>
+          {busy ? "Signing in…" : "Sign in →"}
+        </button>
+        <p className="text-sm text-muted">
+          Just playing? You don&apos;t need this. Scan the QR code on the TV instead.
+        </p>
+      </form>
+    </div>
   );
 }
 
+/* ================= Who's playing (family or work team) ================= */
+
+function GroupChooser({
+  groups,
+  value,
+  onChange,
+  onAdded,
+}: {
+  groups: FamilyRow[];
+  value: string;
+  onChange: (id: string) => void;
+  onAdded: (id: string, label: string) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [kind, setKind] = useState<GroupKind>("family");
+  const [name, setName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const preview = name.trim() ? groupDisplayName(groupStoredName(name, kind)) : "";
+
+  if (adding) {
+    return (
+      <form
+        className="flex flex-col gap-3 rounded-2xl bg-black/25 p-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          setErr(null);
+          try {
+            const r = await api<{ family: { id: string; name: string } }>("/api/families", {
+              method: "POST",
+              body: { name: groupStoredName(name, kind) },
+            });
+            onAdded(r.family.id, groupDisplayName(r.family.name));
+            setName("");
+            setAdding(false);
+          } catch (e2) {
+            setErr(e2 instanceof Error ? e2.message : "Couldn't add that group.");
+          }
+        }}
+      >
+        <div className="flex gap-2" role="radiogroup" aria-label="Kind of group">
+          {(
+            [
+              ["family", "👪 A family"],
+              ["team", "💼 A work team or group"],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              onClick={() => setKind(k)}
+              className={`btn ${kind === k ? "btn-primary" : "btn-ghost"} !text-base flex-1`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="font-semibold">{kind === "family" ? "Family last name" : "Team or group name"}</span>
+          <input
+            className="input"
+            maxLength={34}
+            autoFocus
+            placeholder={kind === "family" ? "e.g. Rodriguez" : "e.g. Marketing, Night Shift Crew"}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        {preview && (
+          <p className="text-sm text-muted">
+            The TV will say: <strong className="text-ink">{preview}</strong>
+          </p>
+        )}
+        {err && <Banner kind="error">{err}</Banner>}
+        <div className="flex gap-2">
+          <button className="btn btn-primary !text-base" disabled={!name.trim()}>
+            Add
+          </button>
+          <button type="button" className="btn btn-ghost !text-base" onClick={() => setAdding(false)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className="flex gap-2 flex-wrap items-center">
+      <select
+        className="input !w-auto min-w-[240px] flex-1"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Who's playing"
+      >
+        {groups.map((f) => (
+          <option key={f.id} value={f.id}>
+            {groupDisplayName(f.name)}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="btn btn-ghost !text-base" onClick={() => setAdding(true)}>
+        + New family or team
+      </button>
+    </div>
+  );
+}
+
+/* ================= Page ================= */
+
 export default function HostDashboard() {
   const router = useRouter();
+  const [prefs, setPref] = useHostPrefs();
+  const expert = prefs.expert;
   const [me, setMe] = useState<Me | null>(null);
   const [checked, setChecked] = useState(false);
   const [gamesList, setGames] = useState<GameRow[]>([]);
   const [familiesList, setFamilies] = useState<FamilyRow[]>([]);
   const [familyId, setFamilyId] = useState<string>("");
-  const [newFamily, setNewFamily] = useState("");
   const [filter, setFilter] = useState<string>("all");
+  const [tab, setTab] = useState<Tab>("modes");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+
+  // Quick start
+  const [quickMode, setQuickMode] = useState<Mode>("personal");
+  const [quickQuiz, setQuickQuiz] = useState("family-mix");
+  const [quickTheme, setQuickTheme] = useState<SettingsDraft["theme"]>("classic");
+  const [quickGroups, setQuickGroups] = useState<string[]>([]);
+  const [savedQuizzes, setSavedQuizzes] = useState<QuizPreset[]>([]);
+  const [customGroups, setCustomGroups] = useState<CustomGroup[]>([]);
+
+  // Plan a game (full setup)
   const [title, setTitle] = useState("Family Face-Off");
   const [draft, setDraft] = useState<SettingsDraft>(DEFAULT_DRAFT);
-  const [quickMode, setQuickMode] = useState<"personal" | "quiz">("personal");
-  const [quickQuiz, setQuickQuiz] = useState("family-mix");
-  const [savedQuizzes, setSavedQuizzes] = useState<QuizPreset[]>([]);
-  useEffect(() => {
-    if (!me) return;
-    api<{ quizzes: QuizPreset[] }>("/api/quizzes")
-      .then((r) => setSavedQuizzes(r.quizzes))
-      .catch(() => {});
-  }, [me]);
-  const [quickTheme, setQuickTheme] =
-    useState<SettingsDraft["theme"]>("classic");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{
-    kind: "error" | "success";
-    text: string;
-  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -126,19 +309,10 @@ export default function HostDashboard() {
       ]);
       setGames(g.games);
       setFamilies(f.families);
-      setFamilyId(
-        (cur) =>
-          cur ||
-          (f.families.find((x) => x.name === "Land") ?? f.families[0])?.id ||
-          "",
-      );
+      setFamilyId((cur) => cur || (f.families.find((x) => x.name === "Land") ?? f.families[0])?.id || "");
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) setMe(null);
-      else
-        setMessage({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Could not load games.",
-        });
+      else setMessage({ kind: "error", text: err instanceof Error ? err.message : "Could not load games." });
     } finally {
       setChecked(true);
     }
@@ -149,10 +323,30 @@ export default function HostDashboard() {
     return () => clearTimeout(t);
   }, [load]);
 
-  // Coming from the question library's "Create a game with these": use the picks.
+  const loadCustom = useCallback(() => {
+    api<{ groups: CustomGroup[] }>("/api/questions")
+      .then((r) => {
+        setCustomGroups(r.groups);
+        setQuickGroups((cur) => (cur.length ? cur.filter((n) => r.groups.some((g) => g.name === n)) : r.groups.map((g) => g.name)));
+      })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("picks") !== "1")
-      return;
+    if (!me) return;
+    api<{ quizzes: QuizPreset[] }>("/api/quizzes")
+      .then((r) => setSavedQuizzes(r.quizzes))
+      .catch(() => {});
+    const t = setTimeout(loadCustom, 0);
+    window.addEventListener("questions-changed", loadCustom);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("questions-changed", loadCustom);
+    };
+  }, [me, loadCustom]);
+
+  // Coming from the question library's "Create a game with these": use the picks in Plan a game.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("picks") !== "1") return;
     const t = setTimeout(() => {
       const p = loadPicks();
       if (!p.promptIds.length && !p.questionIds.length) return;
@@ -161,19 +355,74 @@ export default function HostDashboard() {
         promptIds: p.promptIds,
         questionIds: p.questionIds,
         mode: p.promptIds.length ? "personal" : "quiz",
-        ...(p.promptIds.length
-          ? {}
-          : { roundCount: Math.min(Math.max(p.questionIds.length, 1), 80) }),
-        ...(p.promptIds.length && p.questionIds.length
-          ? { bonusQuestions: true }
-          : {}),
+        ...(p.promptIds.length ? {} : { roundCount: Math.min(Math.max(p.questionIds.length, 1), 80) }),
+        ...(p.promptIds.length && p.questionIds.length ? { bonusQuestions: true } : {}),
       }));
-      document
-        .getElementById("new-game")
-        ?.scrollIntoView({ behavior: "smooth" });
+      setTab("plan");
     }, 0);
     return () => clearTimeout(t);
   }, []);
+
+  const allQuizzes = useMemo(() => [...BUILT_IN_QUIZZES, ...savedQuizzes], [savedQuizzes]);
+  const liveGames = gamesList.filter((g) => LIVE.has(g.phase));
+
+  /**
+   * Create the game, then go to its host screen. The TV window has to be opened during the click
+   * itself (browsers block pop-ups opened later), so it opens blank and is pointed at the TV
+   * screen once the game exists.
+   */
+  const create = async (body: unknown) => {
+    const tv = prefs.tvWindow ? window.open("", TV_WINDOW_NAME) : null;
+    try {
+      tv?.document.write(
+        '<body style="background:#120a2e;color:#fff;font:600 32px system-ui;display:grid;place-items:center;height:100vh;margin:0">Setting up the TV screen…</body>',
+      );
+    } catch {
+      /* not our page any more: fine */
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api<{ code: string }>("/api/games", { method: "POST", body });
+      if (tv) {
+        try {
+          const st = await api<{ host?: { displayKey?: string } }>(`/api/games/${res.code}/state?view=host`);
+          tv.location.href = `/display/${res.code}?key=${st.host?.displayKey ?? ""}`;
+        } catch {
+          tv.close();
+        }
+      }
+      router.push(`/host/${res.code}`);
+    } catch (err) {
+      tv?.close();
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Could not create the game." });
+      setBusy(false);
+    }
+  };
+
+  const quickStart = () => {
+    const quiz = allQuizzes.find((q) => q.id === quickQuiz) ?? BUILT_IN_QUIZZES[0];
+    void create({
+      title: "Family Face-Off",
+      familyId: familyId || undefined,
+      settings: {
+        ...DEFAULT_DRAFT,
+        theme: quickTheme,
+        mode: quickMode,
+        ...(quickMode === "quiz" ? quizSettings(quiz) : {}),
+        ...(quickMode === "custom" ? { questionGroups: quickGroups, roundCount: 20 } : {}),
+      },
+    });
+  };
+
+  const likeThis = (g: GameRow) => {
+    if (!g.settings) return;
+    setDraft({ ...DEFAULT_DRAFT, ...(g.settings as Partial<SettingsDraft>) } as SettingsDraft);
+    setTitle(g.title);
+    setFamilyId(g.familyId);
+    setTab("plan");
+    setMessage({ kind: "success", text: `Copied the settings from game ${g.code}. Change anything you like, then press Create game.` });
+  };
 
   if (!checked) {
     return (
@@ -183,109 +432,53 @@ export default function HostDashboard() {
     );
   }
 
-  const createGame = async () => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const res = await api<{ code: string }>("/api/games", {
-        method: "POST",
-        body: { title, settings: draft, familyId: familyId || undefined },
-      });
-      router.push(`/host/${res.code}`);
-    } catch (err) {
-      setMessage({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Could not create the game.",
-      });
-      setBusy(false);
-    }
-  };
-  // Quick start: default settings, just a mode and a theme (state is declared up top).
-  const quickStart = async () => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const res = await api<{ code: string }>("/api/games", {
-        method: "POST",
-        body: {
-          title: "Family Face-Off",
-          settings: {
-            ...DEFAULT_DRAFT,
-            mode: quickMode,
-            theme: quickTheme,
-            ...(quickMode === "quiz"
-              ? quizSettings(
-                  [...BUILT_IN_QUIZZES, ...savedQuizzes].find(
-                    (q) => q.id === quickQuiz,
-                  ) ?? BUILT_IN_QUIZZES[0],
-                )
-              : {}),
-          },
-          familyId: familyId || undefined,
-        },
-      });
-      router.push(`/host/${res.code}`);
-    } catch (err) {
-      setMessage({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Could not create the game.",
-      });
-      setBusy(false);
-    }
-  };
-  /** "Build me a game like this one": copy an old game's settings into the setup form. */
-  const likeThis = (g: GameRow) => {
-    if (!g.settings) return;
-    setDraft({
-      ...DEFAULT_DRAFT,
-      ...(g.settings as Partial<SettingsDraft>),
-    } as SettingsDraft);
-    setTitle(g.title);
-    setFamilyId(g.familyId);
-    setMessage({
-      kind: "success",
-      text: `Settings copied from game ${g.code}. Change anything you like, then Create game.`,
-    });
-    document.getElementById("new-game")?.scrollIntoView({ behavior: "smooth" });
-  };
-
-  const createButton = (
-    <button
-      className="btn btn-primary self-start"
-      disabled={busy}
-      onClick={createGame}
-    >
-      {busy ? "Creating…" : "Create game"}
-    </button>
+  const groupChooser = (
+    <GroupChooser
+      groups={familiesList}
+      value={familyId}
+      onChange={setFamilyId}
+      onAdded={(id, label) => {
+        setFamilyId(id);
+        setMessage({ kind: "success", text: `Added ${label}.` });
+        void load();
+      }}
+    />
   );
 
+  // Plan-a-game estimate
+  const planQuestions =
+    draft.mode === "personal"
+      ? plannedQuestions(draft.plannedPlayers ?? 12, draft.perPlayer ?? 3)
+      : draft.roundCount;
+  const planBonus =
+    draft.mode === "personal" && draft.bonusQuestions
+      ? Math.max(0, Math.min(draft.bonusCount ?? defaultBonusCount(draft.perPlayer ?? 3), planQuestions - 1))
+      : 0;
+
   return (
-    <Stage theme={draft.theme}>
-      <main className="mx-auto max-w-[1760px] px-5 py-8 flex flex-col gap-8">
+    <Stage theme={tab === "plan" ? draft.theme : quickTheme}>
+      <main className="mx-auto max-w-6xl px-4 sm:px-5 py-6 flex flex-col gap-6">
         <header className="flex items-center justify-between gap-4 flex-wrap">
           <Link href="/" aria-label="Home">
-            <TitleMark title="Family Face-Off" theme={draft.theme} size="sm" />
+            <TitleMark title="Family Face-Off" theme={quickTheme} size="sm" />
           </Link>
           {me && (
-            <nav className="flex flex-wrap gap-2" aria-label="Host tools">
-              <Link className="btn btn-ghost !text-base" href="/host/library">
-                📚 Question library
-              </Link>
-              <Link
-                className="btn btn-ghost !text-base"
-                href="/host/characters"
-              >
-                🧩 Characters
-              </Link>
-              <Link className="btn btn-ghost !text-base" href="/host/expansion">
-                🛠 Expansion
-              </Link>
+            <nav className="flex flex-wrap items-center gap-2" aria-label="Host tools">
+              {expert && (
+                <>
+                  <Link className="btn btn-ghost !text-base" href="/host/characters">
+                    🧩 Characters
+                  </Link>
+                  <Link className="btn btn-ghost !text-base" href="/host/expansion">
+                    🛠 Expansion
+                  </Link>
+                </>
+              )}
+              <ExpertSwitch on={expert} onChange={(v) => setPref("expert", v)} />
               <button
                 className="btn btn-ghost !text-base"
                 onClick={async () => {
-                  await api("/api/host/logout", { method: "POST" }).catch(
-                    () => {},
-                  );
+                  await api("/api/host/logout", { method: "POST" }).catch(() => {});
                   setMe(null);
                 }}
               >
@@ -296,250 +489,301 @@ export default function HostDashboard() {
         </header>
 
         {!me ? (
-          <div className="flex justify-center">
+          <div className="flex justify-center py-6">
             <Login onDone={load} />
           </div>
         ) : (
           <>
             {message && <Banner kind={message.kind}>{message.text}</Banner>}
-            <section
-              className="panel p-6 flex flex-col gap-4 border-accent"
-              aria-labelledby="quick-start"
-            >
-              <div className="flex items-baseline justify-between gap-3 flex-wrap">
-                <h2
-                  id="quick-start"
-                  className="font-display text-3xl font-bold"
-                >
-                  ⚡ Quick start
-                </h2>
-                <p className="text-sm text-muted">
-                  Good defaults: 20-second questions, 5-second countdown,
-                  autoplay, bonus trivia. Fine-tune from the lobby or set
-                  everything up below.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-end gap-4">
-                <label className="flex flex-col gap-1 min-w-[220px]">
-                  <span className="font-semibold">Family</span>
-                  <select
-                    className="input"
-                    value={familyId}
-                    onChange={(e) => setFamilyId(e.target.value)}
-                    aria-label="Quick start family"
-                  >
-                    {familiesList.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        The {f.name} Family
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex flex-col gap-1">
-                  <span className="font-semibold" id="qs-mode">
-                    Game
+
+            {/* A game already going: one tap to get back to it. */}
+            {liveGames.slice(0, 2).map((g) => (
+              <div key={g.code} className="panel-strong p-4 flex items-center gap-4 flex-wrap">
+                <span className="text-3xl" aria-hidden="true">🟢</span>
+                <span className="flex-1 min-w-[200px]">
+                  <strong className="font-display text-xl">
+                    Game {g.code} is {g.phase === "LOBBY" ? "waiting for players" : "in progress"}
+                  </strong>
+                  <span className="block text-sm text-muted">
+                    {groupDisplayName(g.familyName)} · {g.playerCount} players
                   </span>
-                  <div
-                    className="flex gap-2"
-                    role="radiogroup"
-                    aria-labelledby="qs-mode"
-                  >
-                    {(
-                      [
-                        ["personal", "🙋 Get Personal"],
-                        ["quiz", "🧠 Trivia quiz"],
-                      ] as const
-                    ).map(([m, label]) => (
+                </span>
+                <Link className="btn btn-primary !text-base" href={`/host/${g.code}`}>
+                  Jump back in →
+                </Link>
+              </div>
+            ))}
+
+            {/* ---------- Quick start: the 99% path ---------- */}
+            <section className="panel p-5 sm:p-7 flex flex-col gap-6 border-accent" aria-labelledby="quick-start">
+              <div>
+                <h2 id="quick-start" className="font-display text-4xl font-bold">
+                  ⚡ Start a game
+                </h2>
+                <p className="text-muted">Three quick choices and you&apos;re playing. Everything else has good defaults.</p>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <StepHeading n={1} title="What are we playing?" />
+                <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Game">
+                  {MODE_CARDS.map((m) => {
+                    const on = quickMode === m.id;
+                    return (
                       <button
-                        key={m}
+                        key={m.id}
                         type="button"
                         role="radio"
-                        aria-checked={quickMode === m}
-                        className={`btn ${quickMode === m ? "btn-primary" : "btn-ghost"} !text-base`}
-                        onClick={() => setQuickMode(m)}
+                        aria-checked={on}
+                        onClick={() => setQuickMode(m.id)}
+                        className={`flex items-center gap-3 text-left rounded-2xl border-2 p-4 min-h-[88px] transition ${
+                          on ? "border-accent bg-accent/15 scale-[1.01]" : "border-white/15 bg-black/20 hover:border-white/40"
+                        }`}
                       >
-                        {label}
+                        <span className="text-5xl" aria-hidden="true">{m.emoji}</span>
+                        <span>
+                          <span className="font-display text-xl font-bold block">{m.name}</span>
+                          <span className="text-sm text-muted">{m.tagline}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {quickMode === "quiz" && (
+                  <div className="flex gap-2 flex-wrap pl-1" role="radiogroup" aria-label="Quiz type">
+                    {allQuizzes.map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={quickQuiz === q.id}
+                        title={q.about}
+                        onClick={() => setQuickQuiz(q.id)}
+                        className={`btn ${quickQuiz === q.id ? "btn-primary" : "btn-ghost"} !text-base !min-h-[44px]`}
+                      >
+                        {q.emoji} {q.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {quickMode === "custom" &&
+                  (customGroups.length === 0 ? (
+                    <Banner kind="info">
+                      No custom questions yet.{" "}
+                      <button type="button" className="underline font-semibold" onClick={() => setTab("library")}>
+                        Open the Question library
+                      </button>{" "}
+                      to download the template and upload yours.
+                    </Banner>
+                  ) : (
+                    <div className="flex gap-2 flex-wrap pl-1" role="group" aria-label="Question groups">
+                      {customGroups.map((g) => {
+                        const on = quickGroups.includes(g.name);
+                        return (
+                          <button
+                            key={g.name}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() =>
+                              setQuickGroups((cur) => (on ? cur.filter((x) => x !== g.name) : [...cur, g.name]))
+                            }
+                            className={`btn ${on ? "btn-primary" : "btn-ghost"} !text-base !min-h-[44px]`}
+                          >
+                            {on ? "✓ " : ""}
+                            {g.name} ({g.count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <div className="flex flex-col gap-3">
+                  <StepHeading n={2} title="Who's playing?" hint="A family or a work team" />
+                  {groupChooser}
+                </div>
+                <div className="flex flex-col gap-3">
+                  <StepHeading n={3} title="Pick a look" />
+                  <div className="flex gap-2 flex-wrap" role="radiogroup" aria-label="Theme">
+                    {THEMES.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        role="radio"
+                        aria-checked={quickTheme === t}
+                        onClick={() => setQuickTheme(t)}
+                        className={`btn ${quickTheme === t ? "btn-primary" : "btn-ghost"} !text-base !min-h-[44px]`}
+                      >
+                        {THEME_INFO[t].label}
                       </button>
                     ))}
                   </div>
                 </div>
-                {quickMode === "quiz" && (
-                  <label className="flex flex-col gap-1">
-                    <span className="font-semibold">Quiz type</span>
-                    <select
-                      className="input"
-                      value={quickQuiz}
-                      onChange={(e) => setQuickQuiz(e.target.value)}
-                      aria-label="Quick start quiz type"
-                    >
-                      {[...BUILT_IN_QUIZZES, ...savedQuizzes].map((q) => (
-                        <option key={q.id} value={q.id}>
-                          {q.emoji} {q.name} ({q.questions})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold">Theme</span>
-                  <select
-                    className="input"
-                    value={quickTheme}
-                    onChange={(e) =>
-                      setQuickTheme(e.target.value as SettingsDraft["theme"])
-                    }
-                    aria-label="Quick start theme"
-                  >
-                    {THEMES.map((t) => (
-                      <option key={t} value={t}>
-                        {THEME_INFO[t].label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-t border-white/10 pt-5">
                 <button
-                  className="btn btn-primary !text-xl !px-8"
-                  disabled={busy}
+                  className="btn btn-primary !text-2xl !px-10 !min-h-[64px]"
+                  disabled={busy || (quickMode === "custom" && quickGroups.length === 0)}
                   onClick={quickStart}
                 >
-                  {busy ? "Starting…" : "Start a game →"}
+                  {busy ? "Starting…" : "Start the game →"}
                 </button>
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-6 w-6 accent-[var(--accent)]"
+                    checked={prefs.tvWindow}
+                    onChange={(e) => setPref("tvWindow", e.target.checked)}
+                  />
+                  <span>
+                    <span className="font-semibold">Open the TV screen in a new window</span>
+                    <span className="block text-sm text-muted">
+                      Drag that window onto the TV and press F for full screen. You can also open it later.
+                    </span>
+                  </span>
+                </label>
               </div>
             </section>
-            <div className="grid gap-8 2xl:grid-cols-[minmax(0,1fr)_460px] items-start">
-              <section
-                className="panel p-6 flex flex-col gap-5"
-                aria-labelledby="new-game"
-              >
-                <h2 id="new-game" className="font-display text-3xl font-bold">
-                  New game
-                </h2>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <label className="flex flex-col gap-1">
-                    <span className="font-semibold">Family</span>
-                    <select
-                      className="input"
-                      value={familyId}
-                      onChange={(e) => setFamilyId(e.target.value)}
-                    >
-                      {familiesList.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          The {f.name} Family
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <form
-                    className="flex flex-col gap-1"
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!newFamily.trim()) return;
-                      try {
-                        const r = await api<{
-                          family: { id: string; name: string };
-                        }>("/api/families", {
-                          method: "POST",
-                          body: { name: newFamily },
-                        });
-                        setNewFamily("");
-                        setFamilyId(r.family.id);
-                        setMessage({
-                          kind: "success",
-                          text: `Added the ${r.family.name} family.`,
-                        });
-                        void load();
-                      } catch (err) {
-                        setMessage({
-                          kind: "error",
-                          text:
-                            err instanceof Error
-                              ? err.message
-                              : "Couldn't add that family.",
-                        });
-                      }
-                    }}
-                  >
-                    <label htmlFor="newFamily" className="font-semibold">
-                      Add a family
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="newFamily"
-                        className="input"
-                        maxLength={40}
-                        placeholder="e.g. Rodriguez"
-                        value={newFamily}
-                        onChange={(e) => setNewFamily(e.target.value)}
-                      />
-                      <button
-                        className="btn btn-ghost !text-base"
-                        type="submit"
-                        disabled={!newFamily.trim()}
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </form>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-semibold">Title</span>
-                    <input
-                      className="input"
-                      maxLength={60}
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <SettingsForm
-                  value={draft}
-                  onChange={setDraft}
-                  aiAvailable={me.aiAvailable}
-                  aside={createButton}
-                />
-                {createButton}
-              </section>
 
-              {/* On very wide screens recent games sit in a column on the right and scroll on their own. */}
-              <div className="flex flex-col gap-6 2xl:sticky 2xl:top-6">
-                <section
-                  className="panel p-6 flex flex-col gap-4 2xl:max-h-[calc(100dvh-16rem)] 2xl:overflow-y-auto"
-                  aria-labelledby="recent"
-                >
+            {/* ---------- Tabs ---------- */}
+            <Tabs<Tab>
+              label="Host sections"
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: "modes", label: "🎮 Game modes" },
+                { id: "plan", label: "🗺 Plan a game" },
+                { id: "library", label: "📚 Question library" },
+                { id: "recent", label: "🕘 Recent games", badge: gamesList.length || "" },
+              ]}
+            />
+
+            <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+              {tab === "modes" && (
+                <div className="grid gap-4 lg:grid-cols-3">
+                  {MODE_CARDS.map((m) => (
+                    <section key={m.id} className="panel p-5 flex flex-col gap-4">
+                      <div className="flex items-center gap-3">
+                        <span className="text-5xl" aria-hidden="true">{m.emoji}</span>
+                        <div>
+                          <h3 className="font-display text-2xl font-bold">{m.name}</h3>
+                          <p className="text-sm text-muted">{m.tagline}</p>
+                        </div>
+                      </div>
+                      <ol className="flex flex-col gap-2">
+                        {m.steps.map(([e, t], i) => (
+                          <li key={t} className="flex items-center gap-3 rounded-xl bg-black/25 px-3 py-2">
+                            <span className="text-2xl w-8 text-center" aria-hidden="true">{e}</span>
+                            <span className="text-sm">
+                              <strong className="text-accent-2">{i + 1}.</strong> {t}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                      <p className="text-sm">
+                        <span className="text-muted">Great for:</span> {m.goodFor}
+                      </p>
+                      <button
+                        className="btn btn-primary !text-base mt-auto"
+                        onClick={() => {
+                          setQuickMode(m.id);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        Play {m.name} →
+                      </button>
+                    </section>
+                  ))}
+                </div>
+              )}
+
+              {tab === "plan" && (
+                <section className="panel p-5 sm:p-6 flex flex-col gap-6" aria-labelledby="plan-h">
+                  <div>
+                    <h2 id="plan-h" className="font-display text-3xl font-bold">
+                      Plan a game
+                    </h2>
+                    <p className="text-muted">
+                      Choose exactly how the game runs. The picture below updates as you change things, so you can see how long it
+                      will take. Not sure? The Start a game button above uses good defaults.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-black/20 p-4">
+                    <h3 className="font-display text-xl font-bold mb-3">How your game will run</h3>
+                    <HowItRuns
+                      mode={draft.mode}
+                      countdownSeconds={draft.countdownSeconds}
+                      questionSeconds={draft.questionSeconds}
+                      spotlight={draft.shameSpotlight}
+                      autoplay={draft.autoNext}
+                      questions={planQuestions + planBonus}
+                      totalMinutes={
+                        plannedMinutes(planQuestions, draft.questionSeconds) +
+                        Math.round((planBonus * (20 + OVERHEAD_SECONDS_PER_QUESTION)) / 60)
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <span className="font-semibold">Who&apos;s playing</span>
+                      {groupChooser}
+                    </div>
+                    <label className="flex flex-col gap-2">
+                      <span className="font-semibold">Game title (shown on the TV)</span>
+                      <input className="input" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} />
+                    </label>
+                  </div>
+                  <SettingsForm value={draft} onChange={setDraft} aiAvailable={me.aiAvailable} expert={expert} />
+                  <button
+                    className="btn btn-primary !text-xl self-start"
+                    disabled={busy}
+                    onClick={() => create({ title, settings: draft, familyId: familyId || undefined })}
+                  >
+                    {busy ? "Creating…" : "Create game →"}
+                  </button>
+                </section>
+              )}
+
+              {tab === "library" && (
+                <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr] items-start">
+                  <section className="panel p-5 flex flex-col gap-3">
+                    <h2 className="font-display text-2xl font-bold">🔎 Browse every question</h2>
+                    <p className="text-muted">
+                      See all the “about you” questions, the built-in trivia and your uploads, sorted by category. Tick the ones
+                      you want and build a game from just those.
+                    </p>
+                    <Link href="/host/library" className="btn btn-primary !text-base self-start">
+                      Open the full library →
+                    </Link>
+                  </section>
+                  <QuestionLibrary onChange={loadCustom} />
+                </div>
+              )}
+
+              {tab === "recent" && (
+                <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-labelledby="recent">
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <h2 id="recent" className="font-display text-3xl font-bold">
                       Recent games
                     </h2>
-                    <button
-                      className="btn btn-ghost !text-base"
-                      onClick={async () => {
-                        const r = await api<{ deletedGames: number }>(
-                          "/api/host/cleanup",
-                          { method: "POST" },
-                        );
-                        setMessage({
-                          kind: "success",
-                          text: `Cleanup done. Removed ${r.deletedGames} expired game(s).`,
-                        });
-                        void load();
-                      }}
-                    >
-                      Delete expired data
-                    </button>
+                    {expert && (
+                      <button
+                        className="btn btn-ghost !text-base"
+                        onClick={async () => {
+                          const r = await api<{ deletedGames: number }>("/api/host/cleanup", { method: "POST" });
+                          setMessage({ kind: "success", text: `Cleanup done. Removed ${r.deletedGames} expired game(s).` });
+                          void load();
+                        }}
+                      >
+                        Delete expired data
+                      </button>
+                    )}
                   </div>
-                  <p className="text-sm text-muted">
-                    Games and everyone&apos;s answers are kept for 7 days, or
-                    until you delete them here.
-                  </p>
+                  <p className="text-sm text-muted">Games and answers are kept for 7 days, then removed.</p>
                   {familiesList.length > 1 && (
-                    <div
-                      className="flex gap-2 flex-wrap"
-                      role="group"
-                      aria-label="Filter by family"
-                    >
-                      {[
-                        { id: "all", name: "All families" },
-                        ...familiesList,
-                      ].map((f) => (
+                    <div className="flex gap-2 flex-wrap" role="group" aria-label="Filter by group">
+                      {[{ id: "all", name: "" }, ...familiesList].map((f) => (
                         <button
                           key={f.id}
                           type="button"
@@ -547,78 +791,54 @@ export default function HostDashboard() {
                           aria-pressed={filter === f.id}
                           onClick={() => setFilter(f.id)}
                         >
-                          {f.id === "all" ? f.name : `The ${f.name} Family`}
+                          {f.id === "all" ? "Everyone" : groupDisplayName(f.name)}
                         </button>
                       ))}
                     </div>
                   )}
                   {gamesList.length === 0 ? (
-                    <p className="text-muted">No games yet.</p>
+                    <p className="text-muted">No games yet. Start one above!</p>
                   ) : (
                     <ul className="flex flex-col gap-2">
                       {gamesList
-                        .filter(
-                          (g) => filter === "all" || g.familyId === filter,
-                        )
+                        .filter((g) => filter === "all" || g.familyId === filter)
                         .map((g) => (
-                          <li
-                            key={g.code}
-                            className="flex flex-wrap items-center gap-2 rounded-xl bg-black/25 px-4 py-3"
-                          >
-                            <span className="flex-1 min-w-[180px]">
+                          <li key={g.code} className="flex flex-wrap items-center gap-2 rounded-xl bg-black/25 px-4 py-3">
+                            <span className="flex-1 min-w-[200px]">
                               <span className="flex items-baseline gap-2 min-w-0">
-                                <span className="font-display text-xl font-bold tracking-widest">
-                                  {g.code}
-                                </span>
-                                <span className="truncate font-semibold">
-                                  {g.title}
-                                </span>
+                                <span className="font-display text-xl font-bold tracking-widest">{g.code}</span>
+                                <span className="truncate font-semibold">{g.title}</span>
                               </span>
-                              <span className="block truncate text-sm text-accent-2">
-                                The {g.familyName} Family
-                              </span>
+                              <span className="block truncate text-sm text-accent-2">{groupDisplayName(g.familyName)}</span>
                               <span className="block text-sm text-muted">
-                                {PHASE_LABEL[g.phase] ?? g.phase} ·{" "}
-                                {g.playerCount} players ·{" "}
-                                {new Date(g.createdAt).toLocaleString(
-                                  undefined,
-                                  {
-                                    month: "short",
-                                    day: "numeric",
-                                    hour: "numeric",
-                                    minute: "2-digit",
-                                  },
-                                )}
+                                {LIVE.has(g.phase) && "🟢 "}
+                                {PHASE_LABEL[g.phase] ?? g.phase} · {g.playerCount} players ·{" "}
+                                {new Date(g.createdAt).toLocaleString(undefined, {
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "numeric",
+                                  minute: "2-digit",
+                                })}
                               </span>
                             </span>
-                            <Link
-                              className="btn btn-ghost !text-sm !min-h-[44px] !px-4"
-                              href={`/host/${g.code}`}
-                            >
+                            <Link className="btn btn-ghost !text-sm !min-h-[44px] !px-4" href={`/host/${g.code}`}>
                               Open
                             </Link>
                             {g.settings && (
                               <button
                                 className="btn btn-ghost !text-sm !min-h-[44px] !px-3"
                                 title="Set up a new game with this game's settings"
-                                aria-label={`New game like ${g.code}`}
+                                aria-label={`Play again like ${g.code}`}
                                 onClick={() => likeThis(g)}
                               >
-                                ↻ Like this
+                                ↻ Play again
                               </button>
                             )}
                             <button
                               className="btn btn-danger !text-sm !min-h-[44px] !px-4"
                               onClick={async () => {
-                                if (
-                                  !window.confirm(
-                                    `Delete game ${g.code} and all of its answers? This can't be undone.`,
-                                  )
-                                )
-                                  return;
-                                await api(`/api/games/${g.code}`, {
-                                  method: "DELETE",
-                                });
+                                if (!window.confirm(`Delete game ${g.code} and all of its answers? This can't be undone.`)) return;
+                                await api(`/api/games/${g.code}`, { method: "DELETE" });
                                 void load();
                               }}
                             >
@@ -629,10 +849,10 @@ export default function HostDashboard() {
                     </ul>
                   )}
                 </section>
-                <QuestionLibrary />
-                <AboutPanel />
-              </div>
+              )}
             </div>
+
+            {expert && <AboutPanel />}
           </>
         )}
       </main>
@@ -657,37 +877,26 @@ function AboutPanel() {
       })
     : "unknown";
   return (
-    <section
-      className="panel p-5 flex flex-col gap-2 text-sm"
-      aria-labelledby="about"
-    >
-      <h2 id="about" className="font-display text-xl font-bold">
-        About
-      </h2>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="text-muted">Version</dt>
-        <dd>
-          <strong>{version}</strong>
-          {commit && (
-            <a
-              className="ml-2 text-muted underline underline-offset-2 font-mono"
-              href={`${GITHUB_URL}/commit/${commit}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {commit}
-            </a>
-          )}
-        </dd>
-        <dt className="text-muted">Last code update</dt>
-        <dd>{updated}</dd>
-      </dl>
-      <a
-        className="btn btn-ghost !text-base self-start mt-1"
-        href={GITHUB_URL}
-        target="_blank"
-        rel="noreferrer"
-      >
+    <section className="panel p-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="About">
+      <span>
+        <span className="text-muted">Version </span>
+        <strong>{version}</strong>
+        {commit && (
+          <a
+            className="ml-2 text-muted underline underline-offset-2 font-mono"
+            href={`${GITHUB_URL}/commit/${commit}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {commit}
+          </a>
+        )}
+      </span>
+      <span>
+        <span className="text-muted">Last code update </span>
+        {updated}
+      </span>
+      <a className="underline underline-offset-2 ml-auto" href={GITHUB_URL} target="_blank" rel="noreferrer">
         Instructions and code on GitHub ↗
       </a>
     </section>

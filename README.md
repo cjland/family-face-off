@@ -20,7 +20,11 @@
 
 ### 1. The host creates a game
 
-Sign in at `/host` with your host password, pick your family, and use **Plan the game** to pick how many questions about each person. It shows the total questions and roughly how long the game will take. Press **Create game**, then **Open TV display** and put that tab on the TV. Keep the host screen on your own phone or laptop, or run everything from the TV with **🔑 Host controls**.
+Sign in at `/host` with your host password. **Start a game** asks three things: what you're playing (Get Personal, Trivia Quiz or Custom), who's playing (a family or a work team) and a look. Press **Start the game →** and the TV screen opens in its own window (untick that box if you'd rather open it later). The game screen then walks you through it: **1** put the game on the TV (new window, or preview it on the page), **2** everyone scans the QR code, **3** press **Start the game**.
+
+Below Start a game are four tabs: **🎮 Game modes** (what each mode is, step by step), **🗺 Plan a game** (every setting, with a picture of how each question plays and how long the whole game takes), **📚 Question library** and **🕘 Recent games** (open, play again with the same settings, or delete).
+
+The **🛠 Expert tools** switch at the top shows the advanced options: music, sound and announcer, characters, leaderboard pages, speed questions, trivia categories for bonus questions, demo players, phone simulation, Characters and Expansion pages, data cleanup and version info. It's off by default and remembered per browser.
 
 The **About** box under Recent games shows the app's version, when the code was last updated, and a link back to this page.
 
@@ -213,7 +217,7 @@ Every player has a **winning catchphrase** and a **losing catchphrase** ("Never 
 
 ### Families
 
-Every game belongs to a family ("The Land Family" on the TV). Add families on the host dashboard. All families share your one host password.
+Every game belongs to a family or a team. Families show as "The Land Family" on the TV; teams show as written ("Marketing Team"). Add either with **+ New family or team** on the host dashboard. All families share your one host password.
 
 ## Game settings
 

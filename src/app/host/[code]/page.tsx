@@ -13,6 +13,8 @@ import { useGameState, useServerNow } from "@/hooks/useGameState";
 import { api, ApiClientError, joinUrlFor, prettyUrl } from "@/lib/client/api";
 import type { GameStateDTO } from "@/lib/dto";
 import { isPhotoPiece } from "@/lib/pieces";
+import { ExpertSwitch, StepHeading, TvFrame } from "@/components/host/HostBits";
+import { TV_WINDOW_NAME, useHostPrefs } from "@/lib/client/prefs";
 
 type Preview = {
   mode: "personal" | "quiz" | "custom";
@@ -31,6 +33,9 @@ export default function HostConsole() {
   const code = (params.code ?? "").toUpperCase();
   const { state, error, offsetMs, refresh } = useGameState(`/api/games/${code}/state?view=host`);
   const [busy, setBusy] = useState(false);
+  const [prefs, setPref] = useHostPrefs();
+  const expert = prefs.expert;
+  const [tvHere, setTvHere] = useState(false);
   const [notice, setNotice] = useState<{ kind: "error" | "success" | "info"; text: string } | null>(null);
 
   const act = useCallback(
@@ -84,6 +89,9 @@ export default function HostConsole() {
 
   const action = (a: string, ok?: string) =>
     act(() => api(`/api/games/${code}/action`, { method: "POST", body: { action: a, expectedVersion: state.version } }), ok);
+  const tvUrl = `/display/${code}?key=${state.host?.displayKey ?? ""}`;
+  const openTv = () => window.open(tvUrl, TV_WINDOW_NAME);
+  const tv = { url: tvUrl, here: tvHere, setHere: setTvHere, open: openTv };
 
   return (
     <Stage theme={state.theme}>
@@ -99,29 +107,43 @@ export default function HostConsole() {
             <span className="panel px-4 py-2 font-display text-2xl tracking-[0.3em]" aria-label={`Game code ${code}`}>
               {code}
             </span>
-            <a
-              className="btn btn-primary !text-base"
-              href={`/display/${code}?key=${state.host?.displayKey ?? ""}`}
-              target="_blank"
-              rel="noopener"
+            {state.phase !== "LOBBY" && (
+              <>
+            <button type="button" className="btn btn-ghost !text-base" onClick={openTv}>
+              📺 TV window ↗
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={tvHere}
+              className={`btn ${tvHere ? "btn-primary" : "btn-ghost"} !text-base`}
+              onClick={() => setTvHere(!tvHere)}
             >
-              Open TV display ↗
-            </a>
-            <a
-              className="btn btn-ghost !text-base"
-              href={`/host/${code}/simulate`}
-              target="_blank"
-              rel="noopener"
-            >
-              📱 Simulate phones ↗
-            </a>
+              {tvHere ? "Hide TV preview" : "Show TV here"}
+            </button>
+              </>
+            )}
+            {expert && (
+              <a className="btn btn-ghost !text-base" href={`/host/${code}/simulate`} target="_blank" rel="noopener">
+                📱 Simulate phones ↗
+              </a>
+            )}
+            <ExpertSwitch on={expert} onChange={(v) => setPref("expert", v)} />
           </div>
         </header>
 
         {error && error.status === 0 && <Banner kind="error">{error.message}</Banner>}
         {notice && <Banner kind={notice.kind === "info" ? "info" : notice.kind}>{notice.text}</Banner>}
+        {tvHere && state.phase !== "LOBBY" && (
+          <section className="panel p-3 flex flex-col gap-2" aria-label="TV screen">
+            <TvFrame src={tvUrl} />
+            <p className="text-sm text-muted px-1">
+              This is exactly what the TV shows. Sound plays from here too after you click inside it.
+            </p>
+          </section>
+        )}
 
-        {state.phase === "LOBBY" && <LobbyControls state={state} code={code} busy={busy} act={act} />}
+        {state.phase === "LOBBY" && <LobbyControls state={state} code={code} busy={busy} act={act} expert={expert} tv={tv} />}
         {state.phase === "PREPARING" && (
           <section className="panel p-6 flex flex-col gap-4">
             <h2 className="font-display text-3xl font-bold">Questions are ready</h2>
@@ -133,9 +155,11 @@ export default function HostConsole() {
               <button className="btn btn-primary" disabled={busy || !state.host?.plannedRounds} onClick={() => action("open")}>
                 Start first question
               </button>
-              <button className="btn btn-ghost" disabled={busy} onClick={() => action("prepare", "Questions regenerated.")}>
-                Regenerate questions
-              </button>
+              {expert && (
+                <button className="btn btn-ghost" disabled={busy} onClick={() => action("prepare", "Questions regenerated.")}>
+                  Regenerate questions
+                </button>
+              )}
               <EndButton busy={busy} onEnd={() => action("end")} />
             </div>
           </section>
@@ -239,11 +263,15 @@ function LobbyControls({
   code,
   busy,
   act,
+  expert,
+  tv,
 }: {
   state: GameStateDTO;
   code: string;
   busy: boolean;
   act: (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
+  expert: boolean;
+  tv: { url: string; here: boolean; setHere: (v: boolean) => void; open: () => void };
 }) {
   const joinUrl = useMemo(() => joinUrlFor(code), [code]);
   const [editing, setEditing] = useState(false);
@@ -307,90 +335,70 @@ function LobbyControls({
       setStartDialog(null);
     });
 
+  const tvShown = tv.here;
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-      <section className="panel p-6 flex flex-col items-center gap-4 text-center">
-        <h2 className="font-display text-3xl font-bold">Scan to join</h2>
-        <QrCode url={joinUrl} size={220} label={`QR code to join game ${code}`} />
-        <p className="text-lg">
-          or visit <span className="font-semibold text-accent-2 break-all">{prettyUrl(joinUrl)}</span>
+    <div className="flex flex-col gap-6">
+      {/* Step 1: the TV */}
+      <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-label="Step 1: put the game on the TV">
+        <StepHeading n={1} title="Put the game on the TV" hint="Use a laptop plugged into the TV, or a smart TV's web browser" />
+        <div className="flex gap-3 flex-wrap">
+          <button type="button" className="btn btn-primary !text-lg" onClick={tv.open}>
+            📺 Open the TV screen in a new window ↗
+          </button>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={tvShown}
+            className={`btn ${tvShown ? "btn-primary" : "btn-ghost"} !text-lg`}
+            onClick={() => tv.setHere(!tvShown)}
+          >
+            {tvShown ? "Hide the preview" : "👀 Preview it on this page"}
+          </button>
+        </div>
+        <p className="text-sm text-muted">
+          Tip: drag the new window onto the TV, click it once (so sound can play), then press <strong>F</strong> for full screen.
         </p>
-        {/localhost|127\.0\.0\.1/.test(joinUrl) && (
-          <Banner kind="info">
-            Phones can&apos;t open &quot;localhost&quot;. Set NEXT_PUBLIC_APP_URL to your computer&apos;s network address (see README) or use the
-            deployed site.
-          </Banner>
-        )}
+        {tvShown && <TvFrame src={tv.url} />}
       </section>
 
-      <section className="panel p-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 className="font-display text-3xl font-bold">Players</h2>
-          <span className="text-lg" aria-live="polite">
-            <strong className="text-good">{ready} ready</strong> · {unready} still answering
-          </span>
-        </div>
-        {roster.length === 0 ? (
-          <p className="text-muted">Nobody has joined yet. Share the QR code!</p>
-        ) : (
-          <ul className="flex flex-col gap-2 max-h-[420px] overflow-auto pr-1">
-            {roster.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 rounded-xl bg-black/25 px-3 py-2">
-                <Avatar name={p.name} piece={p.piece} size={40} />
-                <span className={`text-xl ${p.ready ? "text-good" : "text-muted"}`} aria-hidden="true">
-                  {p.ready ? "✔" : "…"}
-                </span>
-                <span className="flex-1 min-w-0 truncate font-semibold">
-                  {p.name} {p.isBot && <span className="text-xs text-muted font-normal">(demo bot)</span>}
-                </span>
-                <span className="text-sm text-muted">{p.ready ? "Ready" : `${p.answered}/8 answered`}</span>
-                {isPhotoPiece(p.piece) && (
-                  <button
-                    className="btn btn-ghost !min-h-[44px] !px-3 !text-sm"
-                    disabled={busy}
-                    aria-label={`Remove ${p.name}'s photo`}
-                    onClick={() => {
-                      if (window.confirm(`Remove ${p.name}'s photo? They'll get a game piece instead.`)) {
-                        void act(() => api(`/api/games/${code}/players/${p.id}/photo`, { method: "DELETE" }));
-                      }
-                    }}
-                  >
-                    Remove photo
-                  </button>
-                )}
-                <button
-                  className="btn btn-ghost !min-h-[44px] !px-3 !text-sm"
-                  disabled={busy}
-                  aria-label={`Remove ${p.name}`}
-                  onClick={() => {
-                    if (window.confirm(`Remove ${p.name} from the game?`)) {
-                      void act(() => api(`/api/games/${code}/players/${p.id}`, { method: "DELETE" }));
-                    }
-                  }}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="flex gap-3 flex-wrap items-center">
-          <button className="btn btn-primary" disabled={busy || ready < 3} onClick={openStart}>
-            Start game…
-          </button>
-          {state.host?.demoTools && (
-            <button
-              className="btn btn-ghost !text-base"
-              disabled={busy || roster.filter((p) => p.isBot).length >= 12}
-              title="Up to 12 fictional demo players"
-              onClick={() => act(() => api(`/api/games/${code}/demo-players`, { method: "POST", body: { count: 4 } }), "Added demo players.")}
-            >
-              + Add 4 demo players ({roster.filter((p) => p.isBot).length}/12)
-            </button>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        {/* Step 2: join */}
+        <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-label="Step 2: everyone joins">
+          <StepHeading n={2} title="Everyone joins" hint="Phone camera → scan the code (it's on the TV too)" done={ready >= 3} />
+          <div className="flex flex-col items-center gap-3 text-center">
+            <QrCode url={joinUrl} size={200} label={`QR code to join game ${code}`} />
+            <p>
+              or visit <span className="font-semibold text-accent-2 break-all">{prettyUrl(joinUrl)}</span>
+              <br />
+              and enter code <strong className="font-display tracking-[0.25em]">{code}</strong>
+            </p>
+          </div>
+          {/\blocalhost|127\.0\.0\.1/.test(joinUrl) && (
+            <Banner kind="info">
+              Phones can&apos;t open &quot;localhost&quot;. Set NEXT_PUBLIC_APP_URL to your computer&apos;s network address (see README) or use the
+              deployed site.
+            </Banner>
           )}
-        </div>
-        {ready < 3 && <p className="text-sm text-muted">You need at least 3 ready players to start.</p>}
+        </section>
+
+        {/* Step 3: start */}
+        <section className="panel p-5 sm:p-6 flex flex-col gap-4" aria-label="Step 3: start">
+          <StepHeading n={3} title="Start when everyone's in" hint={`${MODE_LABEL[state.mode]} · ${state.settings.questionSeconds}-second questions · autoplay ${state.settings.autoNext ? "on" : "off"}`} />
+          <div className="flex items-center gap-4 flex-wrap" aria-live="polite">
+            <span className="font-display text-5xl font-bold text-good tabular-nums">{ready}</span>
+            <span className="text-lg leading-tight">
+              ready to play
+              {unready > 0 && (
+                <span className="block text-muted text-base">
+                  {unready} still {state.mode === "personal" ? "answering their questions" : "joining"}
+                </span>
+              )}
+            </span>
+            <button className="btn btn-primary !text-2xl !px-8 !min-h-[64px] ml-auto" disabled={busy || ready < 3} onClick={openStart}>
+              Start the game →
+            </button>
+          </div>
+          {ready < 3 && <p className="text-sm text-muted">You need at least 3 ready players to start.</p>}
         {startDialog && (
           <div className="panel-strong p-5 flex flex-col gap-4 pop-in" role="dialog" aria-labelledby="start-title">
             <h3 id="start-title" className="font-display text-2xl font-bold">
@@ -456,28 +464,87 @@ function LobbyControls({
           </div>
         )}
 
-        <details open={editing} onToggle={(e) => setEditing((e.target as HTMLDetailsElement).open)} className="rounded-xl bg-black/20 p-4">
-          <summary className="cursor-pointer font-semibold">Game settings</summary>
-          <div className="mt-4 flex flex-col gap-4">
-            <SettingsForm
-              value={draft}
-              onChange={setDraft}
-              aiAvailable={state.host?.aiAvailable ?? false}
-              picked={{ prompts: state.settings.pickedPrompts, questions: state.settings.pickedQuestions }}
-            />
+        {roster.length === 0 ? (
+          <p className="text-muted">Nobody has joined yet. Share the QR code!</p>
+        ) : (
+          <ul className="flex flex-col gap-2 max-h-[360px] overflow-auto pr-1">
+            {roster.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 rounded-xl bg-black/25 px-3 py-2">
+                <Avatar name={p.name} piece={p.piece} size={40} />
+                <span className={`text-xl ${p.ready ? "text-good" : "text-muted"}`} aria-hidden="true">
+                  {p.ready ? "✔" : "…"}
+                </span>
+                <span className="flex-1 min-w-0 truncate font-semibold">
+                  {p.name} {p.isBot && <span className="text-xs text-muted font-normal">(demo bot)</span>}
+                </span>
+                <span className="text-sm text-muted">{p.ready ? "Ready" : `${p.answered}/8 answered`}</span>
+                {expert && isPhotoPiece(p.piece) && (
+                  <button
+                    className="btn btn-ghost !min-h-[44px] !px-3 !text-sm"
+                    disabled={busy}
+                    aria-label={`Remove ${p.name}'s photo`}
+                    onClick={() => {
+                      if (window.confirm(`Remove ${p.name}'s photo? They'll get a game piece instead.`)) {
+                        void act(() => api(`/api/games/${code}/players/${p.id}/photo`, { method: "DELETE" }));
+                      }
+                    }}
+                  >
+                    Remove photo
+                  </button>
+                )}
+                <button
+                  className="btn btn-ghost !min-h-[44px] !px-3 !text-sm"
+                  disabled={busy}
+                  aria-label={`Remove ${p.name}`}
+                  onClick={() => {
+                    if (window.confirm(`Remove ${p.name} from the game?`)) {
+                      void act(() => api(`/api/games/${code}/players/${p.id}`, { method: "DELETE" }));
+                    }
+                  }}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+          {expert && state.host?.demoTools && (
             <button
-              className="btn btn-primary self-start !text-base"
-              disabled={busy}
-              onClick={() => act(() => api(`/api/games/${code}/settings`, { method: "PATCH", body: draft }), "Settings saved.")}
+              className="btn btn-ghost !text-base self-start"
+              disabled={busy || roster.filter((p) => p.isBot).length >= 12}
+              title="Up to 12 fictional demo players"
+              onClick={() => act(() => api(`/api/games/${code}/demo-players`, { method: "POST", body: { count: 4 } }), "Added demo players.")}
             >
-              Save settings
+              + Add 4 demo players ({roster.filter((p) => p.isBot).length}/12)
             </button>
-          </div>
-        </details>
-      </section>
+          )}
+          <details open={editing} onToggle={(e) => setEditing((e.target as HTMLDetailsElement).open)} className="rounded-xl bg-black/20 p-4">
+            <summary className="cursor-pointer font-semibold">⚙️ Change game settings</summary>
+            <div className="mt-4 flex flex-col gap-4">
+              <SettingsForm
+                value={draft}
+                onChange={setDraft}
+                expert={expert}
+                aiAvailable={state.host?.aiAvailable ?? false}
+                picked={{ prompts: state.settings.pickedPrompts, questions: state.settings.pickedQuestions }}
+              />
+              <button
+                className="btn btn-primary self-start !text-base"
+                disabled={busy}
+                onClick={() => act(() => api(`/api/games/${code}/settings`, { method: "PATCH", body: draft }), "Settings saved.")}
+              >
+                Save settings
+              </button>
+            </div>
+          </details>
+        </section>
+      </div>
     </div>
   );
 }
+
+const MODE_LABEL: Record<string, string> = { personal: "🙋 Get Personal", quiz: "🧠 Trivia Quiz", custom: "📝 Custom" };
 
 function RoundControls({
   state,
