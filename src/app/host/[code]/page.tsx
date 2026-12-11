@@ -277,6 +277,7 @@ function LobbyControls({
   const venue = prefs.venue;
   const setVenue = (v: Venue) => setPref("venue", v);
   const [copied, setCopied] = useState(false);
+  const bots = roster.filter((p) => p.isBot).length;
   return (
     <div className="flex flex-col gap-6">
       {/* Step 1: the TV, or a Teams call */}
@@ -428,6 +429,50 @@ function LobbyControls({
             </button>
           </div>
           {ready < 3 && <p className="text-sm text-muted">You need at least 3 ready players to start.</p>}
+          {/* Testing on your own: fill the room with made-up players who answer by themselves. */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-black/20 px-3 py-2">
+            <span className="text-sm flex-1 min-w-[180px]">
+              🧪 <strong>Just testing?</strong> Add made-up players who answer by themselves.
+            </span>
+            {state.host?.demoTools ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost !text-sm !min-h-[44px]"
+                  disabled={busy || bots >= 12}
+                  onClick={() =>
+                    act(
+                      () => api(`/api/games/${code}/demo-players`, { method: "POST", body: { count: 3 } }),
+                      "Added 3 test players.",
+                    )
+                  }
+                >
+                  + Add 3 test players{bots ? ` (${bots}/12)` : ""}
+                </button>
+                {bots > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost !text-sm !min-h-[44px]"
+                    disabled={busy}
+                    onClick={() =>
+                      act(async () => {
+                        for (const p of roster.filter((x) => x.isBot)) {
+                          await api(`/api/games/${code}/players/${p.id}`, { method: "DELETE" });
+                        }
+                      }, "Removed the test players.")
+                    }
+                  >
+                    Remove test players
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="text-sm text-muted basis-full">
+                Test players are turned off on this site. Whoever runs it can turn them on by adding the setting{" "}
+                <code>ENABLE_DEMO_TOOLS=true</code> in Vercel (Settings → Environment Variables) and redeploying.
+              </span>
+            )}
+          </div>
         {startDialog && (
           <div className="panel-strong p-5 flex flex-col gap-4 pop-in" role="dialog" aria-labelledby="start-title">
             <h3 id="start-title" className="font-display text-2xl font-bold">
@@ -538,16 +583,6 @@ function LobbyControls({
           </ul>
         )}
 
-          {expert && state.host?.demoTools && (
-            <button
-              className="btn btn-ghost !text-base self-start"
-              disabled={busy || roster.filter((p) => p.isBot).length >= 12}
-              title="Up to 12 fictional demo players"
-              onClick={() => act(() => api(`/api/games/${code}/demo-players`, { method: "POST", body: { count: 4 } }), "Added demo players.")}
-            >
-              + Add 4 demo players ({roster.filter((p) => p.isBot).length}/12)
-            </button>
-          )}
           <details open={editing} onToggle={(e) => setEditing((e.target as HTMLDetailsElement).open)} className="rounded-xl bg-black/20 p-4">
             <summary className="cursor-pointer font-semibold">⚙️ Change game settings</summary>
             <div className="mt-4 flex flex-col gap-4">
