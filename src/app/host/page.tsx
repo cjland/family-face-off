@@ -422,7 +422,9 @@ export default function HostDashboard() {
   const cancelGame = async (code: string) => {
     setBusy(true);
     try {
-      await api(`/api/games/${code}/action`, { method: "POST", body: { action: "end" } });
+      // Every host action carries the game's current version, so read it first.
+      const st = await api<{ version: number }>(`/api/games/${code}/state?view=host`);
+      await api(`/api/games/${code}/action`, { method: "POST", body: { action: "end", expectedVersion: st.version } });
       setMessage({ kind: "success", text: `Game ${code} was cancelled.` });
     } catch (err) {
       setMessage({ kind: "error", text: err instanceof Error ? err.message : "Couldn't cancel that game." });
