@@ -99,6 +99,16 @@ export default function JoinPage() {
         ) : loaded && !device ? (
           <DeviceChoice onPick={setDevice} />
         ) : (
+          <>
+          {device && (
+            <button
+              type="button"
+              className="self-center text-sm text-muted underline underline-offset-4 min-h-[44px] px-2"
+              onClick={() => setDevice(device === "pc" ? "phone" : "pc")}
+            >
+              {device === "pc" ? "💻 Computer layout · switch to 📱 phone" : "📱 Phone layout · switch to 💻 computer"}
+            </button>
+          )}
           <form
             className="panel p-5 flex flex-col gap-4"
             onSubmit={async (e) => {
@@ -211,6 +221,7 @@ export default function JoinPage() {
               {busy ? "Joining…" : "Let's play!"}
             </button>
           </form>
+          </>
         )}
       </main>
     </Stage>

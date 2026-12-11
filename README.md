@@ -30,7 +30,7 @@ The **🛠 Expert tools** switch at the top shows the advanced options: music, s
 
 **TV or Teams call:** choose **In the same room (TV)** or **On a Teams call** under Start a game (also on the game screen). For Teams, open the game screen in a new window, share *that window* in Teams with sound on, and post the join link in the meeting chat (**📋 Copy join link**).
 
-**Phone or computer:** players can join on either. Phones scan the QR code; computers open the join link in any browser and can answer with the mouse or keys A–D (or 1–4) and Enter.
+**Phone or computer:** players can join on either. Phones scan the QR code; computers open the join link in any browser and can answer with the mouse or keys A–D (or 1–4) and Enter. The first time someone joins, they're asked **How are you playing? On a phone / On a computer**. Computer players get a bigger, wider layout that goes full screen, with answers side by side. Anyone can switch views on the join page or from the top of the game screen. **📋 Copy join link** copies just the link.
 
 A game that's still going shows at the top of the dashboard with **Jump in →** and **Cancel game**. Cancelling asks you to tap E, N, D in order, then ends the game for everyone. **👀 See a sample question** (next to Start the game, on each Game modes card, and in Plan a game) pops up a made-up question as the TV and a phone would show it, in the theme you picked, with a button to flip to the answer.
 
